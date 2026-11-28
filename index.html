@@ -3481,6 +3481,9 @@ Answer: False</pre>
               <option value="Female">Female</option>
             </select>
 
+            <label for="stuDob">Date of Birth (optional, shown on the report card)</label>
+            <input type="date" id="stuDob">
+
             <label for="stuHouse">House</label>
             <select id="stuHouse"></select>
 
@@ -3515,7 +3518,7 @@ Answer: False</pre>
 
           <div class="pin-gen-box" style="margin-top:24px;">
             <h4>Bulk Add Students</h4>
-            <p class="sub">Add a whole class at once. Only the name is needed. Guardian details can be added later.</p>
+            <p class="sub">Add a whole class at once. Only the name is needed. Guardian details can be added later. You can also put a date of birth on a line, written day/month/year, for example: <b>Ada Obi, F, 14/03/2012</b>.</p>
             <label for="bulkStuClassSelect">Class these students will be added to</label>
             <select id="bulkStuClassSelect">
               <option value="">Select…</option>
@@ -6929,6 +6932,7 @@ Answer: False</pre>
           level: classLevel,
           sessionJoined: el("stuSessionJoined").value.trim() || null,
           gender: el("stuGender").value || null,
+          dob: el("stuDob").value || null,
           house: el("stuHouse").value || null,
           post: el("stuPost").value.trim() || null,
           guardianName: el("stuGuardianName").value.trim() || null,
@@ -7113,6 +7117,18 @@ Answer: False</pre>
   el("bulkStuCamInput").addEventListener("change", handleBulkScanChange);
 
   // ---------- Roster: bulk add students ----------
+  // Turns "14/03/2012", "14-03-2012", "14.03.2012" (day first) or "2012-03-14" into "2012-03-14". Anything else gives null.
+  function parseBulkDob(text) {
+    const t = String(text || "").trim();
+    let y, m, d, g;
+    if ((g = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { y = +g[1]; m = +g[2]; d = +g[3]; }
+    else if ((g = t.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})$/))) { d = +g[1]; m = +g[2]; y = +g[3]; }
+    else return null;
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return null;
+    return y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+  }
+
   el("bulkAddStudentsBtn").addEventListener("click", async () => {
     clearMsg("bulkAddStudentsMsg");
     const resultBox = el("bulkAddStudentsResult");
@@ -7133,6 +7149,12 @@ Answer: False</pre>
       .filter(line => line.length > 0)
       .map(line => {
         const parts = line.split(/,|\t/).map(x => x.trim());
+        // A date after the name (14/03/2012, 14-03-2012, 14.03.2012 or 2012-03-14) sets the date of birth.
+        let rowDob = null;
+        for (let k = parts.length - 1; k >= 1; k--) {
+          const iso = parseBulkDob(parts[k]);
+          if (iso) { rowDob = iso; parts.splice(k, 1); break; }
+        }
         // An "M", "F", "Male" or "Female" after the name sets the gender for that line.
         let rowGender = null;
         for (let k = parts.length - 1; k >= 1; k--) {
@@ -7148,7 +7170,8 @@ Answer: False</pre>
           name: parts[0] || "",
           guardianName: parts[1] || null,
           guardianPhone: parts[2] || null,
-          gender: rowGender
+          gender: rowGender,
+          dob: rowDob
         };
       });
 
@@ -7189,6 +7212,7 @@ Answer: False</pre>
             level: classLevel,
             sessionJoined: sessionJoined,
             gender: r.gender || el("bulkStuGender").value || null,
+            dob: r.dob || null,
             guardianName: r.guardianName,
             guardianPhone: r.guardianPhone
           })
