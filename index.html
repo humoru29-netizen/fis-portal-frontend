@@ -892,6 +892,16 @@
   .dashboard button.stu-tile:active { background: var(--ivory); }
   .stu-tile svg { width: 34px; height: 34px; color: var(--maroon); }
   .stu-tile span { font-size: 13.5px; font-weight: 700; color: var(--charcoal); }
+  /* Student tiles: one colour per tool */
+  .dashboard button.stu-tile { background: var(--tb, #fff); border-color: var(--tbd, var(--border)); border-top: 4px solid var(--tc, var(--maroon)); }
+  .dashboard button.stu-tile:active { background: var(--tba, var(--ivory)); }
+  .dashboard button.stu-tile svg { color: var(--tc, var(--maroon)); }
+  .dashboard button.stu-tile[data-stu="ann"] { --tc: #D84315; --tb: #FCF0EC; --tbd: #F3C7B9; --tba: #F8DDD5; }
+  .dashboard button.stu-tile[data-stu="cbt"] { --tc: #0288D1; --tb: #EBF5FB; --tbd: #B3DBF1; --tba: #D1EAF7; }
+  .dashboard button.stu-tile[data-stu="timetable"] { --tc: #F57C00; --tb: #FEF5EB; --tbd: #FCD8B2; --tba: #FDE7D1; }
+  .dashboard button.stu-tile[data-stu="assignments"] { --tc: #AD1457; --tb: #F8ECF2; --tbd: #E6B8CD; --tba: #F0D5E1; }
+  .dashboard button.stu-tile[data-stu="report"] { --tc: #3949AB; --tb: #EFF0F8; --tbd: #C4C8E6; --tba: #DBDEF0; }
+  .dashboard button.stu-tile[data-stu="fee"] { --tc: #B8860B; --tb: #F9F5EB; --tbd: #EADBB6; --tba: #F2E9D3; }
   .stu-h3 { display: flex; align-items: center; gap: 8px; }
   .stu-h3 svg { width: 22px; height: 22px; color: var(--maroon); flex: none; }
   .dashboard .stu-back {
