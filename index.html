@@ -1266,6 +1266,29 @@
     color: var(--charcoal);
   }
 
+  /* Dashboard tiles: one colour per tool */
+  .tool-tile { background: var(--tb, #fff); border-color: var(--tbd, var(--border)); border-top: 4px solid var(--tc, var(--maroon)); }
+  .tool-tile:active { background: var(--tba, var(--ivory)); }
+  .tool-tile .tool-icon svg { color: var(--tc, var(--maroon)); }
+  .tool-tile[data-tool="approvals"] { --tc: #1565C0; --tb: #ECF3FA; --tbd: #B9D1EC; --tba: #D5E3F4; }
+  .tool-tile[data-tool="manage-accounts"] { --tc: #6A1B9A; --tb: #F3EDF7; --tbd: #D2BBE1; --tba: #E4D6ED; }
+  .tool-tile[data-tool="admissions"] { --tc: #43A047; --tb: #F0F7F0; --tbd: #C7E2C8; --tba: #DDEEDE; }
+  .tool-tile[data-tool="attendance"] { --tc: #00897B; --tb: #EBF6F4; --tbd: #B2DCD7; --tba: #D1EAE7; }
+  .tool-tile[data-tool="timetable"] { --tc: #F57C00; --tb: #FEF5EB; --tbd: #FCD8B2; --tba: #FDE7D1; }
+  .tool-tile[data-tool="assignments"] { --tc: #AD1457; --tb: #F8ECF2; --tbd: #E6B8CD; --tba: #F0D5E1; }
+  .tool-tile[data-tool="results"] { --tc: #8E1B2E; --tb: #F6EDEE; --tbd: #DDBBC0; --tba: #EBD6D9; }
+  .tool-tile[data-tool="fees"] { --tc: #B8860B; --tb: #F9F5EB; --tbd: #EADBB6; --tba: #F2E9D3; }
+  .tool-tile[data-tool="report-card"] { --tc: #3949AB; --tb: #EFF0F8; --tbd: #C4C8E6; --tba: #DBDEF0; }
+  .tool-tile[data-tool="cbt"] { --tc: #0288D1; --tb: #EBF5FB; --tbd: #B3DBF1; --tba: #D1EAF7; }
+  .tool-tile[data-tool="roster"] { --tc: #9E9D24; --tb: #F7F7ED; --tbd: #E2E2BD; --tba: #EEEDD8; }
+  .tool-tile[data-tool="announcements"] { --tc: #D84315; --tb: #FCF0EC; --tbd: #F3C7B9; --tba: #F8DDD5; }
+  .tool-tile[data-tool="site-content"] { --tc: #5E35B1; --tb: #F2EFF9; --tbd: #CFC2E8; --tba: #E2DBF1; }
+  .tool-tile[data-tool="gallery"] { --tc: #AB47BC; --tb: #F8F0FA; --tbd: #E6C8EB; --tba: #F0DEF3; }
+  .tool-tile[data-tool="birthdays"] { --tc: #EC407A; --tb: #FDF0F4; --tbd: #F9C6D7; --tba: #FCDDE7; }
+  .tool-tile[data-tool="audit"] { --tc: #546E7A; --tb: #F1F3F4; --tbd: #CCD4D7; --tba: #E0E5E7; }
+  .tool-tile[data-tool="messaging"] { --tc: #00ACC1; --tb: #EBF8FA; --tbd: #B2E6EC; --tba: #D1F0F4; }
+  .tool-tile[data-tool="class-list"] { --tc: #6D4C41; --tb: #F3F1F0; --tbd: #D3C9C6; --tba: #E5DFDD; }
+
   .tool-panel {
     display: none;
   }
