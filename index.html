@@ -1298,6 +1298,21 @@
   .tool-tile[data-tool="audit"] { --tc: #546E7A; --tb: #F1F3F4; --tbd: #CCD4D7; --tba: #E0E5E7; }
   .tool-tile[data-tool="messaging"] { --tc: #00ACC1; --tb: #EBF8FA; --tbd: #B2E6EC; --tba: #D1F0F4; }
   .tool-tile[data-tool="class-list"] { --tc: #6D4C41; --tb: #F3F1F0; --tbd: #D3C9C6; --tba: #E5DFDD; }
+  .tool-tile[data-tool="salary"] { --tc: #2E7D32; --tb: #EEF6EE; --tbd: #BFDCC0; --tba: #D8EBD9; }
+
+  /* Staff salary vouchers */
+  .sal-period { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sal-row { border: 1px solid #d9d9d9; border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: #fff; }
+  .sal-row.sal-off { opacity: .5; }
+  .sal-name { display: flex; align-items: center; gap: 8px; font-weight: 600; flex-wrap: wrap; }
+  .sal-badge { font-size: 11px; font-weight: 600; color: #2E7D32; background: #EEF6EE; border-radius: 6px; padding: 2px 6px; }
+  .sal-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .sal-fields label { font-size: 12px; color: #555; display: block; margin-bottom: 2px; }
+  .sal-fields input { width: 100%; box-sizing: border-box; }
+  .sal-net { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 14px; }
+  .sal-totals { border: 2px solid #2E7D32; border-radius: 10px; padding: 12px; margin: 14px 0; background: #EEF6EE; }
+  .sal-totals > div { display: flex; justify-content: space-between; padding: 2px 0; }
+  .sal-totals .sal-grand { font-size: 17px; font-weight: 700; border-top: 1px solid #2E7D32; margin-top: 6px; padding-top: 6px; }
 
   .tool-panel {
     display: none;
@@ -2299,6 +2314,10 @@ We invite you to join our school family and experience quality, values-based edu
       <button class="tool-tile" data-tool="class-list">
         <span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span>
         <span class="tool-label">Class List</span>
+      </button>
+      <button class="tool-tile" data-tool="salary">
+        <span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7.5" r="3"/><path d="M3 20v-1a5 5 0 0 1 5-5h2"/><rect x="12.5" y="13" width="9" height="6.5" rx="1"/><circle cx="17" cy="16.25" r="1.3"/></svg></span>
+        <span class="tool-label">Staff Salary</span>
       </button>
     </div>
 
@@ -4053,6 +4072,39 @@ Answer: False</pre>
         </div>
       </div>
 
+      <!-- ---------- STAFF SALARY VOUCHERS (general admin only) ---------- -->
+      <div id="section-salary" class="admin-section">
+        <h3>Staff Salary Vouchers</h3>
+        <p class="sub">Pick a month, confirm each staff member's monthly salary and any advance already collected, then save. Net pay = monthly salary &minus; advance. The grand total of all staff payment is shown below and on the printout.</p>
+
+        <div class="sal-period">
+          <div>
+            <label for="salMonth">Month</label>
+            <select id="salMonth"></select>
+          </div>
+          <div>
+            <label for="salYear">Year</label>
+            <input type="number" id="salYear" inputmode="numeric" min="2000" max="2100" step="1">
+          </div>
+        </div>
+        <label for="salPayDate">Payment date</label>
+        <input type="date" id="salPayDate">
+
+        <button type="button" id="salLoadBtn" class="submit">Load Staff</button>
+        <div id="salMsg" class="msg"></div>
+
+        <div id="salSheetWrap" style="display:none; margin-top:10px;">
+          <div id="salRows"></div>
+          <div class="sal-totals" id="salTotals"></div>
+          <button type="button" id="salSaveBtn" class="submit">Save Vouchers</button>
+          <div style="margin-top:14px;">
+            <button type="button" id="salPrintSummaryBtn" class="refresh-link" style="display:inline-block;">Print Summary</button>
+            <button type="button" id="salPrintVouchersBtn" class="refresh-link" style="display:inline-block; margin-left:16px;">Print Individual Vouchers</button>
+          </div>
+          <p class="sub" style="margin-top:8px;">Printouts show saved vouchers only &mdash; tap Save Vouchers first after any change.</p>
+        </div>
+      </div>
+
     </div>
   </div>
 </div>
@@ -5730,6 +5782,9 @@ Answer: False</pre>
     }
     if (toolName === "class-list") {
       populateClassListSelect();
+    }
+    if (toolName === "salary") {
+      initSalarySection();
     }
   }
 
@@ -14574,6 +14629,302 @@ Answer: False</pre>
     const f = genders.filter(g => g === "Female").length;
     return (m || f) ? " (Male: " + m + ", Female: " + f + ")" : "";
   }
+
+  // =====================================================================
+  // STAFF SALARY VOUCHERS (general admin only)
+  // Net pay = monthly salary - advance collected. Saving always needs a live
+  // connection (never queued offline). Printouts use saved vouchers only.
+  // =====================================================================
+  const SAL_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  let salState = { month: 0, year: 0, staff: [], dirty: false };
+
+  const salEsc = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const salNaira = n => "\u20A6" + Number(n || 0).toLocaleString("en-NG", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const salNum = v => { const n = parseFloat(v); return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : 0; };
+  const salRound = n => Math.round(n * 100) / 100;
+
+  function salDateLabel(iso) {
+    if (!iso) return "";
+    const p = String(iso).split("-");
+    if (p.length !== 3) return iso;
+    return parseInt(p[2], 10) + " " + SAL_MONTHS[parseInt(p[1], 10) - 1] + " " + p[0];
+  }
+
+  function initSalarySection() {
+    const sel = el("salMonth");
+    if (!sel.options.length) {
+      sel.innerHTML = SAL_MONTHS.map((m, i) => `<option value="${i + 1}">${m}</option>`).join("");
+      const now = new Date();
+      sel.value = String(now.getMonth() + 1);
+      el("salYear").value = now.getFullYear();
+      el("salPayDate").value = todayLocalISODate();
+    }
+    if (!salState.staff.length) loadSalarySheet();
+  }
+
+  async function loadSalarySheet() {
+    clearMsg("salMsg");
+    const month = parseInt(el("salMonth").value, 10);
+    const year = parseInt(el("salYear").value, 10);
+    if (!(year >= 2000 && year <= 2100)) {
+      showMsg("salMsg", "Enter a valid year.", "error");
+      return;
+    }
+    el("salLoadBtn").disabled = true;
+    try {
+      const res = await fetchWithTimeout(API_BASE + "/api/salary/sheet?month=" + month + "&year=" + year, { headers: authHeaders() }, 20000);
+      const data = await res.json();
+      if (!res.ok) {
+        showMsg("salMsg", data.error || "Could not load the staff list.", "error");
+        return;
+      }
+      salState = { month, year, staff: data.staff || [], dirty: false };
+      const withDate = salState.staff.find(s => s.saved && s.paymentDate);
+      if (withDate) el("salPayDate").value = withDate.paymentDate;
+      renderSalarySheet();
+    } catch (err) {
+      showMsg("salMsg", (err && err.name === "AbortError") ? "The portal took too long to respond. Please try again." : ((err && err.message) || "Could not reach the portal server."), "error");
+    } finally {
+      el("salLoadBtn").disabled = false;
+    }
+  }
+
+  function renderSalarySheet() {
+    el("salSheetWrap").style.display = "block";
+    const html = salState.staff.map(s => {
+      const on = s.saved || s.monthlySalary > 0;
+      return `
+        <div class="sal-row${on ? "" : " sal-off"}" data-id="${salEsc(s.id)}">
+          <label class="sal-name">
+            <input type="checkbox" class="sal-inc"${on ? " checked" : ""}>
+            <span class="sal-who">${salEsc(s.name)}</span>
+            ${s.saved ? `<span class="sal-badge">${salEsc(s.voucherNo)}</span>` : ""}
+          </label>
+          <div class="sal-fields">
+            <div><label>Monthly salary (\u20A6)</label><input type="number" inputmode="decimal" min="0" step="0.01" class="sal-salary" value="${s.monthlySalary || ""}"></div>
+            <div><label>Advance collected (\u20A6)</label><input type="number" inputmode="decimal" min="0" step="0.01" class="sal-adv" value="${s.advance || ""}"></div>
+            <div class="sal-net"><span>Net pay</span><strong class="sal-netval">\u20A60</strong></div>
+          </div>
+        </div>`;
+    }).join("");
+    el("salRows").innerHTML = html || '<p class="sub">No active staff accounts found.</p>';
+    updateSalaryTotals();
+    salState.dirty = false;
+  }
+
+  function updateSalaryTotals() {
+    let count = 0, tSal = 0, tAdv = 0;
+    el("salRows").querySelectorAll(".sal-row").forEach(row => {
+      const inc = row.querySelector(".sal-inc").checked;
+      const sal = salNum(row.querySelector(".sal-salary").value);
+      const adv = salNum(row.querySelector(".sal-adv").value);
+      const netEl = row.querySelector(".sal-netval");
+      const bad = adv > sal;
+      netEl.textContent = bad ? "Advance is more than salary" : salNaira(salRound(sal - adv));
+      netEl.style.color = bad ? "#c62828" : "";
+      row.classList.toggle("sal-off", !inc);
+      if (inc && sal > 0 && !bad) { count++; tSal += sal; tAdv += adv; }
+    });
+    el("salTotals").innerHTML =
+      `<div><span>Staff included</span><strong>${count}</strong></div>` +
+      `<div><span>Total monthly salaries</span><strong>${salNaira(salRound(tSal))}</strong></div>` +
+      `<div><span>Total advances collected</span><strong>${salNaira(salRound(tAdv))}</strong></div>` +
+      `<div class="sal-grand"><span>Grand total payment</span><span>${salNaira(salRound(tSal - tAdv))}</span></div>`;
+  }
+
+  ["input", "change"].forEach(evt => {
+    el("salRows").addEventListener(evt, () => {
+      salState.dirty = true;
+      updateSalaryTotals();
+    });
+  });
+
+  async function saveSalaryVouchers() {
+    clearMsg("salMsg");
+    if (parseInt(el("salMonth").value, 10) !== salState.month || parseInt(el("salYear").value, 10) !== salState.year) {
+      showMsg("salMsg", "You changed the month or year \u2014 tap Load Staff first.", "error");
+      return;
+    }
+    const items = [];
+    let tSal = 0, tAdv = 0;
+    for (const row of el("salRows").querySelectorAll(".sal-row")) {
+      if (!row.querySelector(".sal-inc").checked) continue;
+      const name = row.querySelector(".sal-who").textContent;
+      const sal = salNum(row.querySelector(".sal-salary").value);
+      const adv = salNum(row.querySelector(".sal-adv").value);
+      if (!(sal > 0)) {
+        showMsg("salMsg", "Enter a monthly salary for " + name + ", or untick them.", "error");
+        return;
+      }
+      if (adv > sal) {
+        showMsg("salMsg", "The advance for " + name + " is more than their monthly salary.", "error");
+        return;
+      }
+      items.push({ staffId: row.dataset.id, monthlySalary: sal, advance: adv });
+      tSal += sal;
+      tAdv += adv;
+    }
+    if (!items.length) {
+      showMsg("salMsg", "Tick at least one staff member.", "error");
+      return;
+    }
+    const label = SAL_MONTHS[salState.month - 1] + " " + salState.year;
+    if (!confirm("Save " + items.length + " voucher(s) for " + label + "?\nGrand total payment: " + salNaira(salRound(tSal - tAdv)))) return;
+
+    el("salSaveBtn").disabled = true;
+    try {
+      const res = await fetchWithTimeout(API_BASE + "/api/salary/vouchers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ month: salState.month, year: salState.year, paymentDate: el("salPayDate").value || null, items })
+      }, 30000);
+      const data = await res.json();
+      if (!res.ok) {
+        showMsg("salMsg", data.error || "Could not save the vouchers.", "error");
+        return;
+      }
+      await loadSalarySheet();
+      showMsg("salMsg", "Saved " + data.saved + " voucher(s) for " + label + ". You can print them now.", "success");
+    } catch (err) {
+      showMsg("salMsg", (err && err.name === "AbortError") ? "The portal took too long to respond. Check the list before saving again." : ((err && err.message) || "Could not reach the portal server."), "error");
+    } finally {
+      el("salSaveBtn").disabled = false;
+    }
+  }
+
+  el("salLoadBtn").addEventListener("click", loadSalarySheet);
+  el("salSaveBtn").addEventListener("click", saveSalaryVouchers);
+
+  function salSavedRows() { return salState.staff.filter(s => s.saved); }
+
+  function salPrintGuard() {
+    if (salState.dirty) {
+      showMsg("salMsg", "You have unsaved changes \u2014 tap Save Vouchers first, then print.", "error");
+      return false;
+    }
+    if (!salSavedRows().length) {
+      showMsg("salMsg", "No saved vouchers for this month yet. Save first.", "error");
+      return false;
+    }
+    return true;
+  }
+
+  function salOpenPrint(title, styles, bodyHtml) {
+    const w = window.open("", "_blank");
+    if (!w) {
+      showMsg("salMsg", "Please allow pop-ups for this site to print.", "error");
+      return;
+    }
+    w.document.write(`<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${salEsc(title)}</title><style>
+      @page { size: A4 portrait; margin: 10mm; }
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; }
+      body { font-family: Arial, sans-serif; margin: 0; padding: 12px; color: #111; }
+      .print-btn { margin-top: 20px; padding: 10px 20px; font-size: 14px; }
+      @media print { .print-btn { display: none; } body { padding: 0; } }
+      ${styles}
+    </style></head><body>${bodyHtml}<button class="print-btn" onclick="window.print()">Print</button></body></html>`);
+    w.document.close();
+    w.focus();
+    w.onload = function () { w.print(); };
+  }
+
+  // ---- Monthly summary: every staff member + grand total ----
+  el("salPrintSummaryBtn").addEventListener("click", () => {
+    if (!salPrintGuard()) return;
+    const list = salSavedRows();
+    const period = SAL_MONTHS[salState.month - 1] + " " + salState.year;
+    let tSal = 0, tAdv = 0, tNet = 0;
+    const rowsHtml = list.map((s, i) => {
+      tSal += s.monthlySalary; tAdv += s.advance; tNet += s.netPay;
+      return `<tr><td>${i + 1}</td><td>${salEsc(s.voucherNo)}</td><td>${salEsc(s.name)}</td><td class="n">${salNaira(s.monthlySalary)}</td><td class="n">${s.advance ? salNaira(s.advance) : "\u2014"}</td><td class="n">${salNaira(s.netPay)}</td><td class="sg"></td></tr>`;
+    }).join("");
+    const dates = list.map(s => s.paymentDate).filter(Boolean).sort();
+    const payDate = dates.length ? salDateLabel(dates[dates.length - 1]) : "";
+    const styles = `
+      .doc-head { text-align: center; margin-bottom: 8px; }
+      .doc-head .logo { width: 52px; height: 52px; object-fit: contain; display: block; margin: 0 auto 2px; }
+      .doc-head .school { font-size: 17px; font-weight: 700; text-transform: uppercase; }
+      .doc-head .ttl { font-size: 14px; font-weight: 700; margin-top: 2px; }
+      .doc-head .sub { color: #444; font-size: 12px; margin-top: 2px; }
+      .doc-head .rule { border-bottom: 1.5px solid #333; margin-top: 6px; }
+      table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+      thead { display: table-header-group; }
+      tr { page-break-inside: avoid; }
+      th, td { border: 1px solid #888; padding: 5px 6px; font-size: 12px; text-align: left; }
+      th { background: #eee; }
+      td.n, th.n { text-align: right; white-space: nowrap; }
+      td.sg { width: 22%; }
+      tbody td { height: 8mm; }
+      tr.tot td { font-weight: 700; background: #f3f3f3; }
+      .grand { margin-top: 12px; border: 2px solid #111; padding: 8px 12px; display: flex; justify-content: space-between; font-size: 15px; font-weight: 700; }
+      .sigs { margin-top: 30px; display: flex; justify-content: space-between; font-size: 12px; gap: 20px; }
+      .sigs div { flex: 1; border-top: 1px solid #111; padding-top: 4px; text-align: center; }
+    `;
+    const body = `
+      <div class="doc-head">
+        <img class="logo" src="data:image/png;base64,${SCHOOL_LOGO_BASE64}" alt="">
+        <div class="school">${salEsc(CL_SCHOOL_NAME)}</div>
+        <div class="ttl">Staff Salary Payment Voucher &mdash; ${salEsc(period)}</div>
+        <div class="sub">${list.length} staff${payDate ? " &middot; Payment date: " + salEsc(payDate) : ""}</div>
+        <div class="rule"></div>
+      </div>
+      <table>
+        <thead><tr><th>S/N</th><th>Voucher No.</th><th>Staff name</th><th class="n">Monthly salary</th><th class="n">Advance collected</th><th class="n">Net pay</th><th>Signature</th></tr></thead>
+        <tbody>${rowsHtml}
+          <tr class="tot"><td colspan="3">TOTAL</td><td class="n">${salNaira(salRound(tSal))}</td><td class="n">${salNaira(salRound(tAdv))}</td><td class="n">${salNaira(salRound(tNet))}</td><td></td></tr>
+        </tbody>
+      </table>
+      <div class="grand"><span>Grand total of all staff payment</span><span>${salNaira(salRound(tNet))}</span></div>
+      <div class="sigs"><div>Prepared by</div><div>Checked by</div><div>Approved by</div></div>
+    `;
+    salOpenPrint(CL_SCHOOL_NAME + " \u2014 Staff Salary " + period, styles, body);
+  });
+
+  // ---- Individual vouchers: 3 per A4 page ----
+  el("salPrintVouchersBtn").addEventListener("click", () => {
+    if (!salPrintGuard()) return;
+    const list = salSavedRows();
+    const period = SAL_MONTHS[salState.month - 1] + " " + salState.year;
+    const card = s => `
+      <div class="v">
+        <div class="vh">
+          <img class="logo" src="data:image/png;base64,${SCHOOL_LOGO_BASE64}" alt="">
+          <div class="vt"><div class="school">${salEsc(CL_SCHOOL_NAME)}</div><div class="ttl">Staff Salary Payment Voucher</div></div>
+          <div class="vn">No: ${salEsc(s.voucherNo)}<br>${s.paymentDate ? "Date: " + salEsc(salDateLabel(s.paymentDate)) : ""}</div>
+        </div>
+        <table>
+          <tr><th>Staff name</th><td>${salEsc(s.name)}</td></tr>
+          <tr><th>Salary month</th><td>${salEsc(period)}</td></tr>
+          <tr><th>Monthly salary</th><td class="n">${salNaira(s.monthlySalary)}</td></tr>
+          <tr><th>Less: advance collected</th><td class="n">${s.advance ? salNaira(s.advance) : "\u20A60"}</td></tr>
+          <tr class="net"><th>Net pay</th><td class="n">${salNaira(s.netPay)}</td></tr>
+        </table>
+        <div class="sg"><div>Prepared by</div><div>Approved by</div><div>Received by (staff)</div></div>
+      </div>`;
+    let pages = "";
+    for (let i = 0; i < list.length; i += 3) {
+      pages += `<div class="pg">${list.slice(i, i + 3).map(card).join("")}</div>`;
+    }
+    const styles = `
+      .pg { page-break-after: always; break-after: page; }
+      .pg:last-of-type { page-break-after: auto; break-after: auto; }
+      .v { height: 88mm; border: 1.5px solid #333; border-radius: 4px; padding: 7px 10px; margin-bottom: 4mm; page-break-inside: avoid; display: flex; flex-direction: column; }
+      .vh { display: flex; align-items: center; gap: 8px; border-bottom: 1.5px solid #333; padding-bottom: 5px; }
+      .vh .logo { width: 38px; height: 38px; object-fit: contain; }
+      .vt { flex: 1; text-align: center; }
+      .vt .school { font-size: 13px; font-weight: 700; text-transform: uppercase; }
+      .vt .ttl { font-size: 12px; font-weight: 700; margin-top: 1px; }
+      .vn { font-size: 11px; text-align: right; font-weight: 700; }
+      table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+      th, td { border: 1px solid #888; padding: 4px 8px; font-size: 12px; text-align: left; }
+      th { width: 38%; background: #f1f1f1; }
+      td.n { text-align: right; }
+      tr.net th, tr.net td { font-size: 14px; font-weight: 700; background: #e8e8e8; }
+      .sg { margin-top: auto; display: flex; justify-content: space-between; gap: 14px; font-size: 11px; padding-top: 20px; }
+      .sg div { flex: 1; border-top: 1px solid #111; padding-top: 3px; text-align: center; }
+    `;
+    salOpenPrint(CL_SCHOOL_NAME + " \u2014 Salary Vouchers " + period, styles, pages);
+  });
 
   el("clPrintBtn").addEventListener("click", () => {
     if (!currentClassListData.rows.length) return;
