@@ -13838,12 +13838,18 @@ Answer: False</pre>
       return { stu, cells, grandTotal: subjectCount ? grandTotal : null, average };
     });
 
+    // Rank by Grand Total (highest first). Equal totals share the same position (1, 2, 2, 4).
+    // Students with no scores get no position.
     const ranked = rowsData
       .map((r, i) => ({ ...r, idx: i }))
-      .filter(r => r.average != null)
-      .sort((a, b) => b.average - a.average);
+      .filter(r => r.grandTotal != null)
+      .sort((a, b) => b.grandTotal - a.grandTotal);
     const positionByIdx = {};
-    ranked.forEach((r, rank) => { positionByIdx[r.idx] = rank + 1; });
+    ranked.forEach((r, rank) => {
+      positionByIdx[r.idx] = (rank > 0 && r.grandTotal === ranked[rank - 1].grandTotal)
+        ? positionByIdx[ranked[rank - 1].idx]
+        : rank + 1;
+    });
 
     const rows = rowsData.map((r, i) => `
       <tr>
