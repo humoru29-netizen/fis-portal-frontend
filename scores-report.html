@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scores Report</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1f2328;--mute:#8a9099;--line:#e6e8eb;--mint:#b1ead4;--mint-strong:#3fb99a;--chip:#eef1f4}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#14171a;--card:#1d2125;--ink:#eceff2;--mute:#8d949c;--line:#2c3238;--mint:#2d5a4b;--mint-strong:#43c9a5;--chip:#272c31}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+header{background:var(--card);padding:14px 16px 12px;position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line)}
+h1{font-size:19px;margin:0 0 10px;font-weight:650}
+.tabs{display:flex;background:var(--chip);border-radius:10px;padding:3px;margin-bottom:10px}
+.tabs button{flex:1;border:0;background:transparent;color:var(--mute);font:inherit;font-weight:600;padding:9px 0;border-radius:8px}
+.tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.filters select{width:100%;padding:10px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);font:inherit;font-size:14px}
+main{padding:12px;max-width:720px;margin:0 auto}
+.card{background:var(--card);border-radius:16px;padding:18px 16px;margin-bottom:12px}
+.card h2{font-size:17px;margin:0 0 4px;font-weight:650}
+.hint{color:var(--mute);font-size:13px;margin:0 0 10px}
+.top{text-align:center}
+.big{font-size:44px;font-weight:700;letter-spacing:-1px;line-height:1.1}
+.big small{font-size:22px;font-weight:600}
+.sub{color:var(--mute);font-size:15px;margin-top:4px}
+.sub b{color:var(--ink)}
+.pick{display:inline-block;margin-bottom:8px;background:var(--chip);border-radius:20px;padding:4px 12px;font-size:13px;font-weight:600}
+.stats{display:flex;justify-content:space-around;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.stats div{font-size:12px;color:var(--mute)}
+.stats b{display:block;font-size:18px;color:var(--ink)}
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.chartbox{position:relative;height:260px}
+.donutbox{position:relative;height:230px;max-width:300px;margin:0 auto}
+.legend{margin-top:12px}
+.legend div{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+.legend i{width:12px;height:12px;border-radius:50%;flex:none}
+.legend span{flex:1}
+.legend em{font-style:normal;color:var(--mute);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{color:var(--mute);font-weight:500;text-align:right;padding:6px 4px}
+td{padding:10px 4px;text-align:right;border-top:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+tr.row{cursor:pointer}
+tr.row.on td{background:var(--chip)}
+td.name{font-weight:600}
+.empty{text-align:center;color:var(--mute);padding:30px 10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Scores Report</h1>
+  <div class="tabs">
+    <button id="tabClass" class="on">By Class</button>
+    <button id="tabSubject">By Subject</button>
+  </div>
+  <div class="filters">
+    <select id="selTerm" aria-label="Term"></select>
+    <select id="selSession" aria-label="Session"></select>
+    <select id="selScope" aria-label="Scope" style="grid-column:1/3"></select>
+  </div>
+</header>
+
+<main>
+  <div class="card top">
+    <div id="pick"></div>
+    <div class="big" id="bigAvg">0<small>%</small></div>
+    <div class="sub"><span id="subText"></span></div>
+    <div class="stats">
+      <div><b id="stStudents">0</b>Students</div>
+      <div><b id="stScores">0</b>Scores</div>
+      <div><b id="stPass">0%</b>Pass rate</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="barTitle">Average by class</h2>
+    <p class="hint">Tap a bar to see its details. Tap again to clear.</p>
+    <div class="scroll"><div class="chartbox" id="barWrap"><canvas id="bar"></canvas></div></div>
+  </div>
+
+  <div class="card">
+    <h2>Grade distribution</h2>
+    <div class="donutbox"><canvas id="donut"></canvas></div>
+    <div class="legend" id="legend"></div>
+  </div>
+
+  <div class="card">
+    <h2 id="tblTitle">Class ranking</h2>
+    <div class="scroll"><table id="tbl"></table></div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+/* ---------- Settings you can change ---------- */
+const CONFIG = {
+  passMark: 40,
+  grades: [ // highest first
+    {k:'A', min:75, color:'#2fbf9b'},
+    {k:'B', min:65, color:'#6cc3f0'},
+    {k:'C', min:50, color:'#ffd54f'},
+    {k:'D', min:45, color:'#f6a56b'},
+    {k:'E', min:40, color:'#f28ba8'},
+    {k:'F', min:0,  color:'#e05a5a'}
+  ]
+};
+const USE_SAMPLE = true; // set false after wiring loadData() to your portal
+
+/* ---------- Data ----------
+Expected shape from loadData():
+{
+  classes:  [{id, name, level}],            // level: 'primary' | 'secondary'
+  subjects: [{id, name}],
+  results:  [{studentId, classId, subjectId, term, session, total}]  // total = CA1 + CA2 + Exam (out of 100)
+}
+*/
+async function loadData(){
+  if (USE_SAMPLE) return sampleData();
+  throw new Error('Connect loadData() to your results data');
+}
+
+function sampleData(){
+  let seed = 42;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const names = ['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6','JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3'];
+  const classes = names.map((n,i)=>({id:'c'+i,name:n,level:i<6?'primary':'secondary'}));
+  const subjects = ['Mathematics','English','Basic Science','Civic Education','Social Studies','Computer','Agric Science','Business Studies'].map((n,i)=>({id:'s'+i,name:n}));
+  const bias = [60,-5,8,-12,2,-3,10,-8]; // makes subjects differ
+  const results = [];
+  let sid = 0;
+  classes.forEach((c,ci)=>{
+    const n = 15 + Math.floor(rnd()*6);
+    const classLevel = 55 + (ci%5)*3;
+    for (let k=0;k<n;k++){
+      sid++;
+      const ability = (rnd()-0.5)*40;
+      ['2025/2026','2026/2027'].forEach(session=>{
+        ['First','Second','Third'].forEach(term=>{
+          if (session==='2026/2027' && term==='Third') return;
+          subjects.forEach((s,si)=>{
+            const base = classLevel + ability + (si===0?-6:bias[si]%12) + (rnd()-0.5)*18;
+            const total = Math.max(5, Math.min(98, Math.round(base)));
+            results.push({studentId:'st'+sid,classId:c.id,subjectId:s.id,term,session,total});
+          });
+        });
+      });
+    }
+  });
+  return {classes,subjects,results};
+}
+
+/* ---------- State ---------- */
+let D, classMap = {}, subjMap = {};
+const S = { view:'class', term:'', session:'', level:'all', classId:'all', pick:null };
+let barChart, donutChart;
+const $ = id => document.getElementById(id);
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const gradeOf = t => CONFIG.grades.find(g => t >= g.min);
+const fmt = n => (Math.round(n*10)/10).toFixed(1);
+
+function opts(sel, items, value){
+  sel.innerHTML = '';
+  items.forEach(([v,l])=>{ const o=document.createElement('option'); o.value=v; o.textContent=l; sel.appendChild(o); });
+  sel.value = value;
+}
+
+/* ---------- Calculations ---------- */
+function scopedRows(){
+  let rows = D.results.filter(r => r.term===S.term && r.session===S.session);
+  if (S.view==='class' && S.level!=='all') rows = rows.filter(r => classMap[r.classId] && classMap[r.classId].level===S.level);
+  if (S.view==='subject' && S.classId!=='all') rows = rows.filter(r => r.classId===S.classId);
+  return rows;
+}
+const keyField = () => S.view==='class' ? 'classId' : 'subjectId';
+const nameOf = id => S.view==='class' ? (classMap[id]||{}).name : (subjMap[id]||{}).name;
+
+function groups(rows){
+  const f = keyField(), m = new Map();
+  rows.forEach(r=>{
+    let g = m.get(r[f]);
+    if (!g){ g = {id:r[f],sum:0,n:0,studs:new Set(),pass:0,hi:-1,lo:101}; m.set(r[f],g); }
+    g.sum += r.total; g.n++; g.studs.add(r.studentId);
+    if (r.total >= CONFIG.passMark) g.pass++;
+    if (r.total > g.hi) g.hi = r.total;
+    if (r.total < g.lo) g.lo = r.total;
+  });
+  const list = [...m.values()].map(g=>({id:g.id,name:nameOf(g.id),avg:g.sum/g.n,n:g.n,students:g.studs.size,passRate:g.pass/g.n*100,hi:g.hi,lo:g.lo}));
+  if (S.view==='class'){
+    const order = D.classes.map(c=>c.id);
+    list.sort((a,b)=>order.indexOf(a.id)-order.indexOf(b.id));
+  } else {
+    list.sort((a,b)=>b.avg-a.avg);
+  }
+  return list;
+}
+
+function summary(rows){
+  const n = rows.length;
+  if (!n) return {avg:0,students:0,n:0,passRate:0};
+  const studs = new Set(); let sum=0, pass=0;
+  rows.forEach(r=>{ studs.add(r.studentId); sum+=r.total; if (r.total>=CONFIG.passMark) pass++; });
+  return {avg:sum/n,students:studs.size,n,passRate:pass/n*100};
+}
+
+/* ---------- Render ---------- */
+function render(){
+  const rows = scopedRows();
+  const list = groups(rows);
+  if (S.pick && !list.some(g=>g.id===S.pick)) S.pick = null;
+  const picked = S.pick ? rows.filter(r=>r[keyField()]===S.pick) : rows;
+  const sm = summary(picked);
+
+  const allLabel = S.view==='class'
+    ? (S.level==='all' ? 'All classes' : (S.level==='primary' ? 'All primary classes' : 'All secondary classes'))
+    : (S.classId==='all' ? 'All subjects, all classes' : 'All subjects in ' + (classMap[S.classId]||{}).name);
+  $('pick').innerHTML = '';
+  const chip = document.createElement('span'); chip.className='pick';
+  chip.textContent = S.pick ? nameOf(S.pick) : allLabel;
+  $('pick').appendChild(chip);
+
+  $('bigAvg').innerHTML = fmt(sm.avg) + '<small>%</small>';
+  $('subText').innerHTML = 'Average score';
+  $('stStudents').textContent = sm.students;
+  $('stScores').textContent = sm.n;
+  $('stPass').textContent = Math.round(sm.passRate) + '%';
+
+  $('barTitle').textContent = S.view==='class' ? 'Average by class' : 'Average by subject';
+  $('tblTitle').textContent = S.view==='class' ? 'Class ranking' : 'Subject ranking';
+
+  drawBar(list);
+  drawDonut(picked);
+  drawTable(list);
+}
+
+function drawBar(list){
+  const wrap = $('barWrap');
+  wrap.style.width = Math.max(wrap.parentElement.clientWidth, list.length*54) + 'px';
+  if (barChart) barChart.destroy();
+  const mute = css('--mute'), mint = css('--mint'), strong = css('--mint-strong');
+  const labels = list.map(g=>g.name);
+  barChart = new Chart($('bar'), {
+    type:'bar',
+    data:{labels, datasets:[{
+      data:list.map(g=>Math.round(g.avg*10)/10),
+      backgroundColor:list.map(g=> S.pick===g.id ? strong : mint),
+      borderRadius:6, maxBarThickness:34
+    }]},
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      layout:{padding:{top:22}},
+      scales:{
+        y:{min:0,max:100,grid:{color:css('--line')},ticks:{color:mute,stepSize:25,callback:v=>v+'%'},border:{display:false}},
+        x:{grid:{display:false},ticks:{color:mute,maxRotation:60,minRotation:45,autoSkip:false},border:{color:css('--line')}}
+      },
+      plugins:{
+        legend:{display:false},
+        tooltip:{
+          displayColors:false,
+          callbacks:{
+            title:()=>'',
+            label:ctx=>{
+              const g=list[ctx.dataIndex];
+              return ['Average: '+fmt(g.avg)+'%','Students: '+g.students,'Highest: '+g.hi+'  Lowest: '+g.lo];
+            }
+          }
+        }
+      },
+      onClick:(e,els)=>{
+        if (!els.length) return;
+        const id = list[els[0].index].id;
+        S.pick = (S.pick===id) ? null : id;
+        render();
+      }
+    },
+    plugins:[{
+      id:'valueLabels',
+      afterDatasetsDraw(chart){
+        const {ctx} = chart; ctx.save();
+        ctx.fillStyle = mute; ctx.font = '11px system-ui'; ctx.textAlign='center';
+        chart.getDatasetMeta(0).data.forEach((bar,i)=>{
+          ctx.fillText(Math.round(chart.data.datasets[0].data[i])+'', bar.x, bar.y-6);
+        });
+        ctx.restore();
+      }
+    }]
+  });
+}
+
+function drawDonut(rows){
+  const counts = CONFIG.grades.map(()=>0);
+  rows.forEach(r=>{ counts[CONFIG.grades.indexOf(gradeOf(r.total))]++; });
+  const total = counts.reduce((a,b)=>a+b,0);
+  if (donutChart) donutChart.destroy();
+  donutChart = new Chart($('donut'), {
+    type:'doughnut',
+    data:{labels:CONFIG.grades.map(g=>g.k),datasets:[{data:counts,backgroundColor:CONFIG.grades.map(g=>g.color),borderWidth:2,borderColor:css('--card')}]},
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'56%',
+      plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>' Grade '+c.label+': '+c.raw+' scores'}}}
+    },
+    plugins:[{
+      id:'center',
+      afterDraw(chart){
+        const {ctx,chartArea:a} = chart; ctx.save();
+        const cx=(a.left+a.right)/2, cy=(a.top+a.bottom)/2;
+        ctx.textAlign='center'; ctx.fillStyle=css('--ink'); ctx.font='700 22px system-ui';
+        ctx.fillText(total, cx, cy+2);
+        ctx.fillStyle=css('--mute'); ctx.font='12px system-ui';
+        ctx.fillText('scores', cx, cy+20);
+        ctx.restore();
+      }
+    }]
+  });
+  const lg = $('legend'); lg.innerHTML = '';
+  CONFIG.grades.forEach((g,i)=>{
+    const hi = i===0 ? 100 : CONFIG.grades[i-1].min-1;
+    const row = document.createElement('div');
+    const dot = document.createElement('i'); dot.style.background = g.color;
+    const lab = document.createElement('span'); lab.textContent = g.k+'  ('+g.min+'–'+hi+')';
+    const val = document.createElement('em'); val.textContent = counts[i]+' scores · '+(total?Math.round(counts[i]/total*100):0)+'%';
+    row.append(dot,lab,val); lg.appendChild(row);
+  });
+}
+
+function drawTable(list){
+  const t = $('tbl'); t.innerHTML = '';
+  if (!list.length){ t.innerHTML = '<tr><td class="empty">No scores recorded for this selection.</td></tr>'; return; }
+  const head = document.createElement('tr');
+  ['Name','Avg','Students','Pass','High','Low'].forEach(h=>{ const th=document.createElement('th'); th.textContent=h; head.appendChild(th); });
+  t.appendChild(head);
+  const ranked = [...list].sort((a,b)=>b.avg-a.avg);
+  ranked.forEach(g=>{
+    const tr = document.createElement('tr'); tr.className = 'row' + (S.pick===g.id?' on':'');
+    [g.name, fmt(g.avg)+'%', g.students, Math.round(g.passRate)+'%', g.hi, g.lo].forEach((v,i)=>{
+      const td = document.createElement('td'); if (i===0) td.className='name'; td.textContent = v; tr.appendChild(td);
+    });
+    tr.onclick = ()=>{ S.pick = (S.pick===g.id)?null:g.id; render(); };
+    t.appendChild(tr);
+  });
+}
+
+/* ---------- Controls ---------- */
+function setScopeSelect(){
+  const sel = $('selScope');
+  if (S.view==='class'){
+    opts(sel,[['all','All levels'],['primary','Primary only'],['secondary','Secondary only']],S.level);
+  } else {
+    opts(sel,[['all','All classes'],...D.classes.map(c=>[c.id,c.name])],S.classId);
+  }
+}
+function setView(v){
+  S.view = v; S.pick = null;
+  $('tabClass').classList.toggle('on', v==='class');
+  $('tabSubject').classList.toggle('on', v==='subject');
+  setScopeSelect(); render();
+}
+
+async function init(){
+  try { D = await loadData(); }
+  catch(e){ document.querySelector('main').innerHTML = '<div class="card empty">Could not load scores: '+String(e.message).replace(/</g,'&lt;')+'</div>'; return; }
+  D.classes.forEach(c=>classMap[c.id]=c);
+  D.subjects.forEach(s=>subjMap[s.id]=s);
+
+  const sessions = [...new Set(D.results.map(r=>r.session))].sort();
+  S.session = sessions[sessions.length-1];
+  const termOrder = ['First','Second','Third'];
+  const terms = termOrder.filter(t=>D.results.some(r=>r.term===t&&r.session===S.session));
+  S.term = terms[terms.length-1] || termOrder[0];
+
+  opts($('selSession'), sessions.map(s=>[s,s+' session']), S.session);
+  opts($('selTerm'), termOrder.map(t=>[t,t+' term']), S.term);
+  setScopeSelect();
+
+  $('tabClass').onclick = ()=>setView('class');
+  $('tabSubject').onclick = ()=>setView('subject');
+  $('selTerm').onchange = e=>{ S.term=e.target.value; S.pick=null; render(); };
+  $('selSession').onchange = e=>{ S.session=e.target.value; S.pick=null; render(); };
+  $('selScope').onchange = e=>{ if (S.view==='class') S.level=e.target.value; else S.classId=e.target.value; S.pick=null; render(); };
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
+  render();
+}
+init();
+</script>
+</body>
+</html>
