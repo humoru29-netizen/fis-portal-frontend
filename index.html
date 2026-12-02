@@ -1299,6 +1299,39 @@
   .tool-tile[data-tool="messaging"] { --tc: #00ACC1; --tb: #EBF8FA; --tbd: #B2E6EC; --tba: #D1F0F4; }
   .tool-tile[data-tool="class-list"] { --tc: #6D4C41; --tb: #F3F1F0; --tbd: #D3C9C6; --tba: #E5DFDD; }
   .tool-tile[data-tool="salary"] { --tc: #2E7D32; --tb: #EEF6EE; --tbd: #BFDCC0; --tba: #D8EBD9; }
+  .tool-tile[data-tool="score-report"] { --tc: #00897B; --tb: #E8F6F3; --tbd: #B2DFD7; --tba: #D2EDE8; }
+
+  /* Scores report */
+  .sr-tabs { display: flex; background: #eef1f4; border-radius: 10px; padding: 3px; margin: 10px 0; }
+  .sr-tabs button { flex: 1; border: 0; background: transparent; color: #7a828b; font: inherit; font-weight: 600; padding: 9px 0; border-radius: 8px; cursor: pointer; }
+  .sr-tabs button.on { background: #fff; color: #1f2328; box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .sr-filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+  .sr-filters select { width: 100%; }
+  .sr-card { background: #fff; border: 1px solid #e6e8eb; border-radius: 14px; padding: 16px 14px; margin-bottom: 12px; }
+  .sr-card h4 { margin: 0 0 4px; font-size: 16px; }
+  .sr-hint { color: #8a9099; font-size: 13px; margin: 0 0 10px; }
+  .sr-top { text-align: center; }
+  .sr-chip { display: inline-block; background: #eef1f4; border-radius: 20px; padding: 4px 12px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .sr-big { font-size: 42px; font-weight: 700; letter-spacing: -1px; line-height: 1.1; }
+  .sr-big small { font-size: 22px; font-weight: 600; }
+  .sr-sub { color: #8a9099; font-size: 15px; margin-top: 4px; }
+  .sr-stats { display: flex; justify-content: space-around; margin-top: 14px; padding-top: 12px; border-top: 1px solid #e6e8eb; }
+  .sr-stats div { font-size: 12px; color: #8a9099; }
+  .sr-stats b { display: block; font-size: 18px; color: #1f2328; }
+  .sr-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .sr-chartbox { position: relative; height: 260px; }
+  .sr-donutbox { position: relative; height: 230px; max-width: 300px; margin: 0 auto; }
+  .sr-legend div { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid #e6e8eb; font-size: 14px; }
+  .sr-legend i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+  .sr-legend span { flex: 1; }
+  .sr-legend em { font-style: normal; color: #8a9099; font-size: 13px; }
+  .sr-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .sr-table th { color: #8a9099; font-weight: 500; text-align: right; padding: 6px 4px; }
+  .sr-table td { padding: 10px 4px; text-align: right; border-top: 1px solid #e6e8eb; }
+  .sr-table th:first-child, .sr-table td:first-child { text-align: left; padding-left: 0; }
+  .sr-table tr.sr-row { cursor: pointer; }
+  .sr-table tr.sr-row.on td { background: #eef1f4; }
+  .sr-table td.sr-name { font-weight: 600; }
 
   /* Staff salary vouchers */
   .sal-period { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -1319,8 +1352,6 @@
   .sal-hist-meta { font-size: 12px; color: #555; margin-top: 2px; }
   .sal-hist-amt { text-align: right; font-weight: 700; color: #2E7D32; white-space: nowrap; }
   .sal-hist-open { font-size: 12px; font-weight: 600; color: #2E7D32; display: block; }
-  .sal-hist-del { background: none; border: 1px solid #c62828; color: #c62828; border-radius: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; margin-top: 6px; cursor: pointer; }
-  .sal-del { background: none; border: none; color: #c62828; font-size: 12px; font-weight: 600; text-decoration: underline; padding: 0 0 0 auto; cursor: pointer; margin-left: auto; }
   .sal-hist-year { border: 2px solid #2E7D32; border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: #EEF6EE; display: flex; justify-content: space-between; font-weight: 700; }
 
   .tool-panel {
@@ -1740,6 +1771,7 @@
 <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>
   const CLOUDINARY_CLOUD_NAME = "i1nd7jb7";
   const CLOUDINARY_UPLOAD_PRESET = "students_photos";
@@ -2327,6 +2359,10 @@ We invite you to join our school family and experience quality, values-based edu
       <button class="tool-tile" data-tool="salary">
         <span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="7.5" r="3"/><path d="M3 20v-1a5 5 0 0 1 5-5h2"/><rect x="12.5" y="13" width="9" height="6.5" rx="1"/><circle cx="17" cy="16.25" r="1.3"/></svg></span>
         <span class="tool-label">Staff Salary</span>
+      </button>
+      <button class="tool-tile" data-tool="score-report">
+        <span class="tool-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></svg></span>
+        <span class="tool-label">Scores Report</span>
       </button>
     </div>
 
@@ -4116,6 +4152,48 @@ Answer: False</pre>
         </div>
       </div>
 
+      <!-- ---------- SCORES REPORT (admins) ---------- -->
+      <div id="section-score-report" class="admin-section">
+        <h3>Scores Report</h3>
+        <p class="sub">Average scores by class or by subject, with the grade spread. Tap a bar or a row to see one class or subject on its own.</p>
+        <div class="sr-tabs">
+          <button type="button" id="srTabClass" class="on">By Class</button>
+          <button type="button" id="srTabSubject">By Subject</button>
+        </div>
+        <div class="sr-filters">
+          <select id="srTerm" aria-label="Term"></select>
+          <select id="srSession" aria-label="Session"></select>
+          <select id="srScope" aria-label="Scope" style="grid-column:1/3;"></select>
+        </div>
+        <div id="srMsg" class="msg"></div>
+        <div id="srBody">
+          <div class="sr-card sr-top">
+            <div id="srPick"></div>
+            <div class="sr-big" id="srBig">0<small>%</small></div>
+            <div class="sr-sub">Average score</div>
+            <div class="sr-stats">
+              <div><b id="srStudents">0</b>Students</div>
+              <div><b id="srScores">0</b>Scores</div>
+              <div><b id="srPass">0%</b>Pass rate</div>
+            </div>
+          </div>
+          <div class="sr-card">
+            <h4 id="srBarTitle">Average by class</h4>
+            <p class="sr-hint">Tap a bar to see its details. Tap again to clear.</p>
+            <div class="sr-scroll"><div class="sr-chartbox" id="srBarWrap"><canvas id="srBar"></canvas></div></div>
+          </div>
+          <div class="sr-card">
+            <h4>Grade distribution</h4>
+            <div class="sr-donutbox"><canvas id="srDonut"></canvas></div>
+            <div class="sr-legend" id="srLegend" style="margin-top:12px;"></div>
+          </div>
+          <div class="sr-card">
+            <h4 id="srTblTitle">Class ranking</h4>
+            <div class="sr-scroll"><table class="sr-table" id="srTbl"></table></div>
+          </div>
+        </div>
+      </div>
+
     </div>
   </div>
 </div>
@@ -5796,6 +5874,9 @@ Answer: False</pre>
     }
     if (toolName === "salary") {
       initSalarySection();
+    }
+    if (toolName === "score-report") {
+      initScoreReport();
     }
   }
 
@@ -14661,6 +14742,250 @@ Answer: False</pre>
     return parseInt(p[2], 10) + " " + SAL_MONTHS[parseInt(p[1], 10) - 1] + " " + p[0];
   }
 
+  // =====================================================================
+  // SCORES REPORT — averages by class / subject, grade spread, ranking.
+  // Data comes from GET /api/score-report (admins; level admins see their own level).
+  // =====================================================================
+  const SR_PASS_MARK = 40;
+  const SR_GRADES = [ // WAEC letters grouped: A1 | B2-B3 | C4-C6 | D7 | E8 | F9
+    { k: "A", min: 75, color: "#2fbf9b" },
+    { k: "B", min: 65, color: "#6cc3f0" },
+    { k: "C", min: 50, color: "#ffd54f" },
+    { k: "D", min: 45, color: "#f6a56b" },
+    { k: "E", min: 40, color: "#f28ba8" },
+    { k: "F", min: 0,  color: "#e05a5a" }
+  ];
+  const SR_TERM_ORDER = ["First", "Second", "Third"];
+  const SR = { view: "class", term: "", session: "", level: "all", classId: "all", pick: null, data: null, classMap: {}, subjMap: {}, bound: false, bar: null, donut: null };
+
+  const srGrade = t => SR_GRADES.find(g => t >= g.min);
+  const srFmt = n => (Math.round(n * 10) / 10).toFixed(1);
+  const srKey = () => SR.view === "class" ? "classId" : "subjectId";
+  const srName = id => ((SR.view === "class" ? SR.classMap : SR.subjMap)[id] || {}).name || "?";
+
+  function srOpts(sel, items, value) {
+    sel.innerHTML = "";
+    items.forEach(([v, l]) => { const o = document.createElement("option"); o.value = v; o.textContent = l; sel.appendChild(o); });
+    sel.value = value;
+  }
+
+  async function srLoad(term, session) {
+    clearMsg("srMsg");
+    const q = (term && session) ? "?term=" + encodeURIComponent(term) + "&session=" + encodeURIComponent(session) : "";
+    try {
+      const res = await fetchWithTimeout(API_BASE + "/api/score-report" + q, { headers: authHeaders() }, 25000);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { showMsg("srMsg", data.error || ("Could not load scores (error " + res.status + ")."), "error"); return false; }
+      SR.data = data;
+      SR.classMap = {}; SR.subjMap = {};
+      data.classes.forEach(c => SR.classMap[c.id] = c);
+      data.subjects.forEach(x => SR.subjMap[x.id] = x);
+      SR.term = data.term || ""; SR.session = data.session || "";
+      const terms = (data.terms || []).slice().sort((a, b) => { const i = SR_TERM_ORDER.indexOf(a), j = SR_TERM_ORDER.indexOf(b); return (i < 0 ? 9 : i) - (j < 0 ? 9 : j); });
+      srOpts(el("srTerm"), terms.map(t => [t, t + " term"]), SR.term);
+      srOpts(el("srSession"), (data.sessions || []).map(x => [x, x + " session"]), SR.session);
+      if (SR.classId !== "all" && !SR.classMap[SR.classId]) SR.classId = "all";
+      srScope();
+      return true;
+    } catch (e) {
+      showMsg("srMsg", (e && e.message) || "Could not reach the portal server. Check your connection.", "error");
+      return false;
+    }
+  }
+
+  function srScope() {
+    const sel = el("srScope");
+    if (SR.view === "class") {
+      srOpts(sel, [["all", "All levels"], ["primary", "Primary only"], ["secondary", "Secondary only"]], SR.level);
+    } else {
+      srOpts(sel, [["all", "All classes"]].concat(SR.data.classes.map(c => [c.id, c.name])), SR.classId);
+    }
+  }
+
+  function srRows() {
+    let rows = SR.data.results;
+    if (SR.view === "class" && SR.level !== "all") rows = rows.filter(r => (SR.classMap[r.classId] || {}).level === SR.level);
+    if (SR.view === "subject" && SR.classId !== "all") rows = rows.filter(r => r.classId === SR.classId);
+    return rows;
+  }
+
+  function srGroups(rows) {
+    const f = srKey(), m = new Map();
+    rows.forEach(r => {
+      let g = m.get(r[f]);
+      if (!g) { g = { id: r[f], sum: 0, n: 0, studs: new Set(), pass: 0, hi: -1, lo: 101 }; m.set(r[f], g); }
+      g.sum += r.total; g.n++; g.studs.add(r.studentId);
+      if (r.total >= SR_PASS_MARK) g.pass++;
+      if (r.total > g.hi) g.hi = r.total;
+      if (r.total < g.lo) g.lo = r.total;
+    });
+    const list = [...m.values()].map(g => ({ id: g.id, name: srName(g.id), avg: g.sum / g.n, n: g.n, students: g.studs.size, passRate: g.pass / g.n * 100, hi: g.hi, lo: g.lo }));
+    if (SR.view === "class") {
+      const order = SR.data.classes.map(c => c.id);
+      list.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    } else {
+      list.sort((a, b) => b.avg - a.avg);
+    }
+    return list;
+  }
+
+  function srRender() {
+    const body = el("srBody");
+    if (!SR.data || !SR.data.term) {
+      body.style.display = "none";
+      showMsg("srMsg", "No scores have been entered yet.", "error");
+      return;
+    }
+    body.style.display = "";
+    clearMsg("srMsg");
+    const rows = srRows();
+    const list = srGroups(rows);
+    if (SR.pick && !list.some(g => g.id === SR.pick)) SR.pick = null;
+    const picked = SR.pick ? rows.filter(r => r[srKey()] === SR.pick) : rows;
+
+    let sum = 0, pass = 0; const studs = new Set();
+    picked.forEach(r => { sum += r.total; studs.add(r.studentId); if (r.total >= SR_PASS_MARK) pass++; });
+    const n = picked.length;
+
+    const allLabel = SR.view === "class"
+      ? (SR.level === "all" ? "All classes" : (SR.level === "primary" ? "All primary classes" : "All secondary classes"))
+      : (SR.classId === "all" ? "All subjects, all classes" : "All subjects in " + ((SR.classMap[SR.classId] || {}).name || ""));
+    const pickBox = el("srPick"); pickBox.innerHTML = "";
+    const chip = document.createElement("span"); chip.className = "sr-chip";
+    chip.textContent = SR.pick ? srName(SR.pick) : allLabel;
+    pickBox.appendChild(chip);
+
+    el("srBig").innerHTML = srFmt(n ? sum / n : 0) + "<small>%</small>";
+    el("srStudents").textContent = studs.size;
+    el("srScores").textContent = n;
+    el("srPass").textContent = (n ? Math.round(pass / n * 100) : 0) + "%";
+    el("srBarTitle").textContent = SR.view === "class" ? "Average by class" : "Average by subject";
+    el("srTblTitle").textContent = SR.view === "class" ? "Class ranking" : "Subject ranking";
+
+    srDrawBar(list);
+    srDrawDonut(picked);
+    srDrawTable(list);
+  }
+
+  function srDrawBar(list) {
+    const wrap = el("srBarWrap");
+    wrap.style.width = Math.max(wrap.parentElement.clientWidth, list.length * 54) + "px";
+    if (SR.bar) SR.bar.destroy();
+    SR.bar = new Chart(el("srBar"), {
+      type: "bar",
+      data: { labels: list.map(g => g.name), datasets: [{
+        data: list.map(g => Math.round(g.avg * 10) / 10),
+        backgroundColor: list.map(g => SR.pick === g.id ? "#3fb99a" : "#b1ead4"),
+        borderRadius: 6, maxBarThickness: 34
+      }] },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        layout: { padding: { top: 22 } },
+        scales: {
+          y: { min: 0, max: 100, grid: { color: "#e6e8eb" }, ticks: { color: "#8a9099", stepSize: 25, callback: v => v + "%" }, border: { display: false } },
+          x: { grid: { display: false }, ticks: { color: "#8a9099", maxRotation: 60, minRotation: 45, autoSkip: false } }
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: { displayColors: false, callbacks: {
+            title: () => "",
+            label: ctx => { const g = list[ctx.dataIndex]; return ["Average: " + srFmt(g.avg) + "%", "Students: " + g.students, "Highest: " + g.hi + "  Lowest: " + g.lo]; }
+          } }
+        },
+        onClick: (e, els) => {
+          if (!els.length) return;
+          const id = list[els[0].index].id;
+          SR.pick = (SR.pick === id) ? null : id;
+          srRender();
+        }
+      },
+      plugins: [{
+        id: "srValueLabels",
+        afterDatasetsDraw(chart) {
+          const ctx = chart.ctx; ctx.save();
+          ctx.fillStyle = "#8a9099"; ctx.font = "11px system-ui"; ctx.textAlign = "center";
+          chart.getDatasetMeta(0).data.forEach((bar, i) => ctx.fillText(Math.round(chart.data.datasets[0].data[i]) + "", bar.x, bar.y - 6));
+          ctx.restore();
+        }
+      }]
+    });
+  }
+
+  function srDrawDonut(rows) {
+    const counts = SR_GRADES.map(() => 0);
+    rows.forEach(r => { counts[SR_GRADES.indexOf(srGrade(r.total))]++; });
+    const total = counts.reduce((a, b) => a + b, 0);
+    if (SR.donut) SR.donut.destroy();
+    SR.donut = new Chart(el("srDonut"), {
+      type: "doughnut",
+      data: { labels: SR_GRADES.map(g => g.k), datasets: [{ data: counts, backgroundColor: SR_GRADES.map(g => g.color), borderWidth: 2, borderColor: "#fff" }] },
+      options: { responsive: true, maintainAspectRatio: false, cutout: "56%",
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => " Grade " + c.label + ": " + c.raw + " scores" } } } },
+      plugins: [{
+        id: "srCenter",
+        afterDraw(chart) {
+          const ctx = chart.ctx, a = chart.chartArea; ctx.save();
+          const cx = (a.left + a.right) / 2, cy = (a.top + a.bottom) / 2;
+          ctx.textAlign = "center"; ctx.fillStyle = "#1f2328"; ctx.font = "700 22px system-ui"; ctx.fillText(total, cx, cy + 2);
+          ctx.fillStyle = "#8a9099"; ctx.font = "12px system-ui"; ctx.fillText("scores", cx, cy + 20);
+          ctx.restore();
+        }
+      }]
+    });
+    const lg = el("srLegend"); lg.innerHTML = "";
+    SR_GRADES.forEach((g, i) => {
+      const hi = i === 0 ? 100 : SR_GRADES[i - 1].min - 1;
+      const row = document.createElement("div");
+      const dot = document.createElement("i"); dot.style.background = g.color;
+      const lab = document.createElement("span"); lab.textContent = g.k + "  (" + g.min + "\u2013" + hi + ")";
+      const val = document.createElement("em"); val.textContent = counts[i] + " scores \u00b7 " + (total ? Math.round(counts[i] / total * 100) : 0) + "%";
+      row.append(dot, lab, val); lg.appendChild(row);
+    });
+  }
+
+  function srDrawTable(list) {
+    const t = el("srTbl"); t.innerHTML = "";
+    if (!list.length) { const tr = document.createElement("tr"); const td = document.createElement("td"); td.textContent = "No scores recorded for this selection."; tr.appendChild(td); t.appendChild(tr); return; }
+    const head = document.createElement("tr");
+    ["Name", "Avg", "Students", "Pass", "High", "Low"].forEach(h => { const th = document.createElement("th"); th.textContent = h; head.appendChild(th); });
+    t.appendChild(head);
+    list.slice().sort((a, b) => b.avg - a.avg).forEach(g => {
+      const tr = document.createElement("tr"); tr.className = "sr-row" + (SR.pick === g.id ? " on" : "");
+      [g.name, srFmt(g.avg) + "%", g.students, Math.round(g.passRate) + "%", g.hi, g.lo].forEach((v, i) => {
+        const td = document.createElement("td"); if (i === 0) td.className = "sr-name"; td.textContent = v; tr.appendChild(td);
+      });
+      tr.onclick = () => { SR.pick = (SR.pick === g.id) ? null : g.id; srRender(); };
+      t.appendChild(tr);
+    });
+  }
+
+  function srSetView(v) {
+    SR.view = v; SR.pick = null;
+    el("srTabClass").classList.toggle("on", v === "class");
+    el("srTabSubject").classList.toggle("on", v === "subject");
+    srScope(); srRender();
+  }
+
+  async function srReload(term, session) {
+    if (await srLoad(term, session)) { SR.pick = null; srRender(); }
+  }
+
+  async function initScoreReport() {
+    if (!SR.bound) {
+      SR.bound = true;
+      el("srTabClass").onclick = () => srSetView("class");
+      el("srTabSubject").onclick = () => srSetView("subject");
+      el("srTerm").onchange = e => srReload(e.target.value, SR.session);
+      el("srSession").onchange = e => srReload(SR.term, e.target.value);
+      el("srScope").onchange = e => { if (SR.view === "class") SR.level = e.target.value; else SR.classId = e.target.value; SR.pick = null; srRender(); };
+    }
+    if (typeof Chart === "undefined") {
+      showMsg("srMsg", "The chart library did not load. Check your connection and reopen this tool.", "error");
+      return;
+    }
+    if (await srLoad(SR.term, SR.session)) srRender();
+  }
+
   function initSalarySection() {
     const sel = el("salMonth");
     if (!sel.options.length) {
@@ -14711,7 +15036,6 @@ Answer: False</pre>
             <span class="sal-who">${salEsc(s.name)}</span>
             ${s.saved ? `<span class="sal-badge">${salEsc(s.voucherNo)}</span>` : ""}
           </label>
-          ${s.saved ? `<button type="button" class="sal-del" data-del-staff="${salEsc(s.id)}">Delete this voucher</button>` : ""}
           <div class="sal-fields">
             <div><label>Monthly salary (\u20A6)</label><input type="number" inputmode="decimal" min="0" step="0.01" class="sal-salary" value="${s.monthlySalary || ""}"></div>
             <div><label>Advance collected (\u20A6)</label><input type="number" inputmode="decimal" min="0" step="0.01" class="sal-adv" value="${s.advance || ""}"></div>
@@ -14861,7 +15185,7 @@ Answer: False</pre>
               <div class="sal-hist-month">${SAL_MONTHS[r.month - 1]}</div>
               <div class="sal-hist-meta">${r.count} voucher(s)${r.payDate ? " \u00B7 paid " + salEsc(salDateLabel(r.payDate)) : ""}${r.adv ? " \u00B7 advances " + salNaira(salRound(r.adv)) : ""}</div>
             </div>
-            <div class="sal-hist-amt">${salNaira(salRound(r.net))}<span class="sal-hist-open">Open &amp; print \u203A</span><button type="button" class="sal-hist-del" data-sal-del="${r.month}">Delete month</button></div>
+            <div class="sal-hist-amt">${salNaira(salRound(r.net))}<span class="sal-hist-open">Open &amp; print \u203A</span></div>
           </div>`).join("");
         html += `<div class="sal-hist-year"><span>${year} total paid (${found.length} month${found.length === 1 ? "" : "s"})</span><span>${salNaira(salRound(yNet))}</span></div>`;
       }
@@ -14874,52 +15198,7 @@ Answer: False</pre>
   }
 
   el("salHistoryBtn").addEventListener("click", loadSalaryHistory);
-  async function salDeleteVouchers(month, year, staffId, description) {
-    const typed = prompt(description + "\n\nThis cannot be undone. Type DELETE to confirm.");
-    if (typed === null) return;
-    if (typed.trim().toUpperCase() !== "DELETE") {
-      showMsg("salMsg", "Nothing was deleted \u2014 you did not type DELETE.", "error");
-      return;
-    }
-    clearMsg("salMsg");
-    try {
-      const res = await fetchWithTimeout(API_BASE + "/api/salary/vouchers", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify(staffId ? { month, year, staffId } : { month, year })
-      }, 30000);
-      const data = await res.json();
-      if (!res.ok) {
-        showMsg("salMsg", data.error || "Could not delete.", "error");
-        return;
-      }
-      if (el("salSheetWrap").style.display === "block" && salState.month === month && salState.year === year) await loadSalarySheet();
-      if (el("salHistoryWrap").style.display === "block") await loadSalaryHistory();
-      showMsg("salMsg", "Deleted " + data.deleted + " voucher(s) for " + SAL_MONTHS[month - 1] + " " + year + ".", "success");
-    } catch (err) {
-      showMsg("salMsg", (err && err.name === "AbortError") ? "The portal took too long to respond. Check the list before trying again." : ((err && err.message) || "Could not reach the portal server."), "error");
-    }
-  }
-
-  el("salRows").addEventListener("click", e => {
-    const btn = e.target.closest("[data-del-staff]");
-    if (!btn) return;
-    const row = btn.closest(".sal-row");
-    const who = row.querySelector(".sal-who").textContent;
-    const no = row.querySelector(".sal-badge");
-    salDeleteVouchers(salState.month, salState.year, btn.dataset.delStaff,
-      "Delete the voucher " + (no ? no.textContent + " " : "") + "for " + who + " (" + SAL_MONTHS[salState.month - 1] + " " + salState.year + ")?");
-  });
-
   el("salHistoryWrap").addEventListener("click", async e => {
-    const del = e.target.closest("[data-sal-del]");
-    if (del) {
-      e.stopPropagation();
-      const m = parseInt(del.dataset.salDel, 10);
-      const y = parseInt(el("salYear").value, 10);
-      await salDeleteVouchers(m, y, null, "Delete ALL staff salary vouchers for " + SAL_MONTHS[m - 1] + " " + y + "?");
-      return;
-    }
     const row = e.target.closest("[data-sal-open]");
     if (!row) return;
     if (salState.dirty && !confirm("You have unsaved changes on the current sheet. Open another month anyway?")) return;
