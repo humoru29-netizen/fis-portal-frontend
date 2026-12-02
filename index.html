@@ -1313,6 +1313,13 @@
   .sal-totals { border: 2px solid #2E7D32; border-radius: 10px; padding: 12px; margin: 14px 0; background: #EEF6EE; }
   .sal-totals > div { display: flex; justify-content: space-between; padding: 2px 0; }
   .sal-totals .sal-grand { font-size: 17px; font-weight: 700; border-top: 1px solid #2E7D32; margin-top: 6px; padding-top: 6px; }
+  .sal-hist-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #d9d9d9; border-radius: 10px; padding: 10px 12px; margin: 8px 0; background: #fff; cursor: pointer; }
+  .sal-hist-row:active { background: #EEF6EE; }
+  .sal-hist-month { font-weight: 700; font-size: 15px; }
+  .sal-hist-meta { font-size: 12px; color: #555; margin-top: 2px; }
+  .sal-hist-amt { text-align: right; font-weight: 700; color: #2E7D32; white-space: nowrap; }
+  .sal-hist-open { font-size: 12px; font-weight: 600; color: #2E7D32; display: block; }
+  .sal-hist-year { border: 2px solid #2E7D32; border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: #EEF6EE; display: flex; justify-content: space-between; font-weight: 700; }
 
   .tool-panel {
     display: none;
@@ -4091,7 +4098,9 @@ Answer: False</pre>
         <input type="date" id="salPayDate">
 
         <button type="button" id="salLoadBtn" class="submit">Load Staff</button>
+        <button type="button" id="salHistoryBtn" class="refresh-link" style="display:block; margin:12px 0 4px;">View Monthly History (selected year)</button>
         <div id="salMsg" class="msg"></div>
+        <div id="salHistoryWrap" style="display:none; margin-top:8px;"></div>
 
         <div id="salSheetWrap" style="display:none; margin-top:10px;">
           <div id="salRows"></div>
@@ -14784,6 +14793,7 @@ Answer: False</pre>
         return;
       }
       await loadSalarySheet();
+      if (el("salHistoryWrap").style.display === "block") loadSalaryHistory().then(() => showMsg("salMsg", "Saved " + data.saved + " voucher(s) for " + label + ". You can print them now.", "success"));
       showMsg("salMsg", "Saved " + data.saved + " voucher(s) for " + label + ". You can print them now.", "success");
     } catch (err) {
       showMsg("salMsg", (err && err.name === "AbortError") ? "The portal took too long to respond. Check the list before saving again." : ((err && err.message) || "Could not reach the portal server."), "error");
@@ -14794,6 +14804,81 @@ Answer: False</pre>
 
   el("salLoadBtn").addEventListener("click", loadSalarySheet);
   el("salSaveBtn").addEventListener("click", saveSalaryVouchers);
+
+  // ---- Monthly history: every month of the chosen year that has saved vouchers ----
+  let salHistoryBusy = false;
+
+  async function loadSalaryHistory() {
+    if (salHistoryBusy) return;
+    clearMsg("salMsg");
+    const year = parseInt(el("salYear").value, 10);
+    if (!(year >= 2000 && year <= 2100)) {
+      showMsg("salMsg", "Enter a valid year.", "error");
+      return;
+    }
+    const wrap = el("salHistoryWrap");
+    wrap.style.display = "block";
+    wrap.innerHTML = '<p class="sub">Loading ' + year + ' history\u2026</p>';
+    salHistoryBusy = true;
+    el("salHistoryBtn").disabled = true;
+    try {
+      const results = await Promise.all(SAL_MONTHS.map(async (name, i) => {
+        try {
+          const res = await fetchWithTimeout(API_BASE + "/api/salary/sheet?month=" + (i + 1) + "&year=" + year, { headers: authHeaders() }, 20000);
+          const data = await res.json();
+          if (!res.ok) return { month: i + 1, error: true };
+          const saved = (data.staff || []).filter(s => s.saved);
+          let sal = 0, adv = 0, net = 0, payDate = "";
+          saved.forEach(s => {
+            sal += Number(s.monthlySalary) || 0;
+            adv += Number(s.advance) || 0;
+            net += (s.netPay != null ? Number(s.netPay) : (Number(s.monthlySalary) || 0) - (Number(s.advance) || 0));
+            if (!payDate && s.paymentDate) payDate = s.paymentDate;
+          });
+          return { month: i + 1, count: saved.length, sal, adv, net, payDate };
+        } catch (e) {
+          return { month: i + 1, error: true };
+        }
+      }));
+      const failed = results.filter(r => r.error).length;
+      const found = results.filter(r => !r.error && r.count > 0).reverse();
+      if (failed === results.length) {
+        wrap.innerHTML = '<p class="sub" style="color:#c62828;">Could not load the history. Check your connection and try again.</p>';
+        return;
+      }
+      let yAdv = 0, yNet = 0;
+      found.forEach(r => { yAdv += r.adv; yNet += r.net; });
+      let html = '<h4 style="margin:6px 0;">' + year + ' salary history</h4>';
+      if (!found.length) {
+        html += '<p class="sub">No saved vouchers for ' + year + ' yet.</p>';
+      } else {
+        html += found.map(r => `
+          <div class="sal-hist-row" data-sal-open="${r.month}">
+            <div>
+              <div class="sal-hist-month">${SAL_MONTHS[r.month - 1]}</div>
+              <div class="sal-hist-meta">${r.count} voucher(s)${r.payDate ? " \u00B7 paid " + salEsc(salDateLabel(r.payDate)) : ""}${r.adv ? " \u00B7 advances " + salNaira(salRound(r.adv)) : ""}</div>
+            </div>
+            <div class="sal-hist-amt">${salNaira(salRound(r.net))}<span class="sal-hist-open">Open &amp; print \u203A</span></div>
+          </div>`).join("");
+        html += `<div class="sal-hist-year"><span>${year} total paid (${found.length} month${found.length === 1 ? "" : "s"})</span><span>${salNaira(salRound(yNet))}</span></div>`;
+      }
+      if (failed) html += '<p class="sub" style="color:#c62828;">' + failed + ' month(s) could not be loaded \u2014 tap View Monthly History again.</p>';
+      wrap.innerHTML = html;
+    } finally {
+      salHistoryBusy = false;
+      el("salHistoryBtn").disabled = false;
+    }
+  }
+
+  el("salHistoryBtn").addEventListener("click", loadSalaryHistory);
+  el("salHistoryWrap").addEventListener("click", async e => {
+    const row = e.target.closest("[data-sal-open]");
+    if (!row) return;
+    if (salState.dirty && !confirm("You have unsaved changes on the current sheet. Open another month anyway?")) return;
+    el("salMonth").value = row.dataset.salOpen;
+    await loadSalarySheet();
+    el("salSheetWrap").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
 
   function salSavedRows() { return salState.staff.filter(s => s.saved); }
 
