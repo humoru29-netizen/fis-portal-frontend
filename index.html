@@ -1319,6 +1319,8 @@
   .sal-hist-meta { font-size: 12px; color: #555; margin-top: 2px; }
   .sal-hist-amt { text-align: right; font-weight: 700; color: #2E7D32; white-space: nowrap; }
   .sal-hist-open { font-size: 12px; font-weight: 600; color: #2E7D32; display: block; }
+  .sal-hist-del { background: none; border: 1px solid #c62828; color: #c62828; border-radius: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; margin-top: 6px; cursor: pointer; }
+  .sal-del { background: none; border: none; color: #c62828; font-size: 12px; font-weight: 600; text-decoration: underline; padding: 0 0 0 auto; cursor: pointer; margin-left: auto; }
   .sal-hist-year { border: 2px solid #2E7D32; border-radius: 10px; padding: 10px 12px; margin: 10px 0; background: #EEF6EE; display: flex; justify-content: space-between; font-weight: 700; }
 
   .tool-panel {
@@ -14709,6 +14711,7 @@ Answer: False</pre>
             <span class="sal-who">${salEsc(s.name)}</span>
             ${s.saved ? `<span class="sal-badge">${salEsc(s.voucherNo)}</span>` : ""}
           </label>
+          ${s.saved ? `<button type="button" class="sal-del" data-del-staff="${salEsc(s.id)}">Delete this voucher</button>` : ""}
           <div class="sal-fields">
             <div><label>Monthly salary (\u20A6)</label><input type="number" inputmode="decimal" min="0" step="0.01" class="sal-salary" value="${s.monthlySalary || ""}"></div>
             <div><label>Advance collected (\u20A6)</label><input type="number" inputmode="decimal" min="0" step="0.01" class="sal-adv" value="${s.advance || ""}"></div>
@@ -14858,7 +14861,7 @@ Answer: False</pre>
               <div class="sal-hist-month">${SAL_MONTHS[r.month - 1]}</div>
               <div class="sal-hist-meta">${r.count} voucher(s)${r.payDate ? " \u00B7 paid " + salEsc(salDateLabel(r.payDate)) : ""}${r.adv ? " \u00B7 advances " + salNaira(salRound(r.adv)) : ""}</div>
             </div>
-            <div class="sal-hist-amt">${salNaira(salRound(r.net))}<span class="sal-hist-open">Open &amp; print \u203A</span></div>
+            <div class="sal-hist-amt">${salNaira(salRound(r.net))}<span class="sal-hist-open">Open &amp; print \u203A</span><button type="button" class="sal-hist-del" data-sal-del="${r.month}">Delete month</button></div>
           </div>`).join("");
         html += `<div class="sal-hist-year"><span>${year} total paid (${found.length} month${found.length === 1 ? "" : "s"})</span><span>${salNaira(salRound(yNet))}</span></div>`;
       }
@@ -14871,7 +14874,52 @@ Answer: False</pre>
   }
 
   el("salHistoryBtn").addEventListener("click", loadSalaryHistory);
+  async function salDeleteVouchers(month, year, staffId, description) {
+    const typed = prompt(description + "\n\nThis cannot be undone. Type DELETE to confirm.");
+    if (typed === null) return;
+    if (typed.trim().toUpperCase() !== "DELETE") {
+      showMsg("salMsg", "Nothing was deleted \u2014 you did not type DELETE.", "error");
+      return;
+    }
+    clearMsg("salMsg");
+    try {
+      const res = await fetchWithTimeout(API_BASE + "/api/salary/vouchers", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify(staffId ? { month, year, staffId } : { month, year })
+      }, 30000);
+      const data = await res.json();
+      if (!res.ok) {
+        showMsg("salMsg", data.error || "Could not delete.", "error");
+        return;
+      }
+      if (el("salSheetWrap").style.display === "block" && salState.month === month && salState.year === year) await loadSalarySheet();
+      if (el("salHistoryWrap").style.display === "block") await loadSalaryHistory();
+      showMsg("salMsg", "Deleted " + data.deleted + " voucher(s) for " + SAL_MONTHS[month - 1] + " " + year + ".", "success");
+    } catch (err) {
+      showMsg("salMsg", (err && err.name === "AbortError") ? "The portal took too long to respond. Check the list before trying again." : ((err && err.message) || "Could not reach the portal server."), "error");
+    }
+  }
+
+  el("salRows").addEventListener("click", e => {
+    const btn = e.target.closest("[data-del-staff]");
+    if (!btn) return;
+    const row = btn.closest(".sal-row");
+    const who = row.querySelector(".sal-who").textContent;
+    const no = row.querySelector(".sal-badge");
+    salDeleteVouchers(salState.month, salState.year, btn.dataset.delStaff,
+      "Delete the voucher " + (no ? no.textContent + " " : "") + "for " + who + " (" + SAL_MONTHS[salState.month - 1] + " " + salState.year + ")?");
+  });
+
   el("salHistoryWrap").addEventListener("click", async e => {
+    const del = e.target.closest("[data-sal-del]");
+    if (del) {
+      e.stopPropagation();
+      const m = parseInt(del.dataset.salDel, 10);
+      const y = parseInt(el("salYear").value, 10);
+      await salDeleteVouchers(m, y, null, "Delete ALL staff salary vouchers for " + SAL_MONTHS[m - 1] + " " + y + "?");
+      return;
+    }
     const row = e.target.closest("[data-sal-open]");
     if (!row) return;
     if (salState.dirty && !confirm("You have unsaved changes on the current sheet. Open another month anyway?")) return;
