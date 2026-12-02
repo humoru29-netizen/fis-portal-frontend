@@ -105,22 +105,34 @@ const CONFIG = {
     {k:'F', min:0,  color:'#e05a5a'}
   ]
 };
-const USE_SAMPLE = true; // set false after wiring loadData() to your portal
+const API = 'https://fis-portal-d1-worker.itobe.workers.dev';
 
-/* ---------- Data ----------
-Expected shape from loadData():
-{
-  classes:  [{id, name, level}],            // level: 'primary' | 'secondary'
-  subjects: [{id, name}],
-  results:  [{studentId, classId, subjectId, term, session, total}]  // total = CA1 + CA2 + Exam (out of 100)
-}
-*/
-async function loadData(){
-  if (USE_SAMPLE) return sampleData();
-  throw new Error('Connect loadData() to your results data');
+/* Finds the portal login token saved in this browser (same site as the portal). */
+function getToken(){
+  for (const store of [localStorage, sessionStorage]){
+    for (let i = 0; i < store.length; i++){
+      const v = store.getItem(store.key(i));
+      if (v && /^eyJ[\w-]+\.[\w-]+\.[\w-]+$/.test(v)) return v;
+      try { const o = JSON.parse(v); if (o && typeof o.token === 'string') return o.token; } catch(e){}
+    }
+  }
+  return '';
 }
 
-function sampleData(){
+let SAMPLE = false;
+
+/* Returns { term, session, terms, sessions, classes, subjects, results } for one term/session. */
+async function loadData(term, session){
+  const token = getToken();
+  if (!token){ SAMPLE = true; return sampleData(term, session); }
+  const q = (term && session) ? '?term=' + encodeURIComponent(term) + '&session=' + encodeURIComponent(session) : '';
+  const res = await fetch(API + '/api/score-report' + q, { headers: { Authorization: 'Bearer ' + token } });
+  const data = await res.json().catch(()=>({}));
+  if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
+  return data;
+}
+
+function sampleData(term, session){
   let seed = 42;
   const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
   const names = ['Primary 1','Primary 2','Primary 3','Primary 4','Primary 5','Primary 6','JSS 1','JSS 2','JSS 3','SS 1','SS 2','SS 3'];
@@ -147,7 +159,9 @@ function sampleData(){
       });
     }
   });
-  return {classes,subjects,results};
+  const sessions = ['2025/2026','2026/2027'], terms = ['First','Second','Third'];
+  term = term || 'Second'; session = session || '2026/2027';
+  return {term, session, terms, sessions, classes, subjects, results: results.filter(r=>r.term===term && r.session===session)};
 }
 
 /* ---------- State ---------- */
@@ -356,26 +370,48 @@ function setView(v){
   setScopeSelect(); render();
 }
 
-async function init(){
-  try { D = await loadData(); }
-  catch(e){ document.querySelector('main').innerHTML = '<div class="card empty">Could not load scores: '+String(e.message).replace(/</g,'&lt;')+'</div>'; return; }
+const TERM_ORDER = ['First','Second','Third'];
+const sortTerms = t => [...t].sort((x,y)=>{ const i=TERM_ORDER.indexOf(x), j=TERM_ORDER.indexOf(y); return (i<0?9:i)-(j<0?9:j); });
+
+function applyData(data){
+  D = data;
+  classMap = {}; subjMap = {};
   D.classes.forEach(c=>classMap[c.id]=c);
-  D.subjects.forEach(s=>subjMap[s.id]=s);
-
-  const sessions = [...new Set(D.results.map(r=>r.session))].sort();
-  S.session = sessions[sessions.length-1];
-  const termOrder = ['First','Second','Third'];
-  const terms = termOrder.filter(t=>D.results.some(r=>r.term===t&&r.session===S.session));
-  S.term = terms[terms.length-1] || termOrder[0];
-
-  opts($('selSession'), sessions.map(s=>[s,s+' session']), S.session);
-  opts($('selTerm'), termOrder.map(t=>[t,t+' term']), S.term);
+  D.subjects.forEach(x=>subjMap[x.id]=x);
+  S.term = D.term || ''; S.session = D.session || '';
+  const terms = sortTerms(D.terms && D.terms.length ? D.terms : [S.term].filter(Boolean));
+  const sessions = (D.sessions && D.sessions.length ? D.sessions : [S.session].filter(Boolean));
+  opts($('selSession'), sessions.map(x=>[x,x+' session']), S.session);
+  opts($('selTerm'), terms.map(t=>[t,t+' term']), S.term);
+  if (S.classId!=='all' && !classMap[S.classId]) S.classId = 'all';
   setScopeSelect();
+}
 
+async function reload(term, session){
+  try { applyData(await loadData(term, session)); }
+  catch(e){ showError(e); return; }
+  S.pick = null;
+  render();
+}
+
+function showError(e){
+  document.querySelector('main').innerHTML = '<div class="card empty"></div>';
+  document.querySelector('main .empty').textContent = 'Could not load scores: ' + e.message + (/authoris/i.test(e.message) ? ' Log in to the portal as an admin first.' : '');
+}
+
+async function init(){
+  try { applyData(await loadData()); }
+  catch(e){ showError(e); return; }
+  if (SAMPLE){
+    const note = document.createElement('p');
+    note.className = 'hint'; note.style.textAlign = 'center';
+    note.textContent = 'Sample data. Log in to the portal as an admin in this browser to see real scores.';
+    document.querySelector('main').prepend(note);
+  }
   $('tabClass').onclick = ()=>setView('class');
   $('tabSubject').onclick = ()=>setView('subject');
-  $('selTerm').onchange = e=>{ S.term=e.target.value; S.pick=null; render(); };
-  $('selSession').onchange = e=>{ S.session=e.target.value; S.pick=null; render(); };
+  $('selTerm').onchange = e=>reload(e.target.value, S.session);
+  $('selSession').onchange = e=>reload(S.term, e.target.value);
   $('selScope').onchange = e=>{ if (S.view==='class') S.level=e.target.value; else S.classId=e.target.value; S.pick=null; render(); };
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', render);
   render();
