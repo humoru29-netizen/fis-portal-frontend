@@ -10003,6 +10003,21 @@ Answer: False</pre>
     return map[grade] || "—";
   }
 
+  function averageRemark(avg) {
+    if (avg === null || avg === undefined || isNaN(avg)) return "";
+    if (avg >= 75) return "Excellent";
+    if (avg >= 70) return "Very Good";
+    if (avg >= 65) return "Good";
+    if (avg >= 50) return "Credit";
+    if (avg >= 40) return "Pass";
+    return "Fail";
+  }
+
+  function rcEsc(t) {
+    return String(t == null ? "" : t)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
   function formatDob(dob) {
     if (!dob) return "—";
     const d = new Date(dob + "T00:00:00");
@@ -10101,8 +10116,16 @@ Answer: False</pre>
 
           <div class="remarks-block">
             <div class="remark-row">
+              <div class="remark-label">Average Performance Remark</div>
+              <div class="remark-text">${rcEsc(averageRemark(rc.average))}</div>
+            </div>
+            <div class="remark-row">
+              <div class="remark-label">Class Teacher's Remark</div>
+              <div class="remark-text${rc.teacherRemark ? "" : " blank-line"}">${rcEsc(rc.teacherRemark || "")}</div>
+            </div>
+            <div class="remark-row">
               <div class="remark-label">Principal's Remark</div>
-              <div class="remark-text blank-line"></div>
+              <div class="remark-text${(rc.principalRemark || rc.suggestedPrincipalRemark || averageRemark(rc.average)) ? "" : " blank-line"}">${rcEsc(rc.principalRemark || rc.suggestedPrincipalRemark || averageRemark(rc.average))}</div>
             </div>
           </div>
 
