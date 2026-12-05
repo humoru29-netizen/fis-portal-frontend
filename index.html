@@ -10013,6 +10013,25 @@ Answer: False</pre>
     return "Fail";
   }
 
+  // Automatic remarks, chosen from the overall average
+  function autoTeacherRemark(avg) {
+    if (avg === null || avg === undefined || isNaN(avg)) return "";
+    if (avg >= 75) return "An excellent result. Keep it up.";
+    if (avg >= 65) return "A very good performance. Aim even higher.";
+    if (avg >= 50) return "A good effort. More focus will bring improvement.";
+    if (avg >= 40) return "A weak result. He/she must work harder.";
+    return "A poor result. Serious improvement is needed.";
+  }
+
+  function autoPrincipalRemark(avg) {
+    if (avg === null || avg === undefined || isNaN(avg)) return "";
+    if (avg >= 75) return "Outstanding performance. Keep up the good work.";
+    if (avg >= 65) return "Very good result. Keep it up.";
+    if (avg >= 50) return "A fair result. There is room for improvement.";
+    if (avg >= 40) return "Below average. Needs closer attention and more effort.";
+    return "Poor performance. Parents are advised to please follow up.";
+  }
+
   function rcEsc(t) {
     return String(t == null ? "" : t)
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -10121,11 +10140,11 @@ Answer: False</pre>
             </div>
             <div class="remark-row">
               <div class="remark-label">Class Teacher's Remark</div>
-              <div class="remark-text${rc.teacherRemark ? "" : " blank-line"}">${rcEsc(rc.teacherRemark || "")}</div>
+              <div class="remark-text${(rc.teacherRemark || autoTeacherRemark(rc.average)) ? "" : " blank-line"}">${rcEsc(rc.teacherRemark || autoTeacherRemark(rc.average))}</div>
             </div>
             <div class="remark-row">
               <div class="remark-label">Principal's Remark</div>
-              <div class="remark-text${(rc.principalRemark || rc.suggestedPrincipalRemark || averageRemark(rc.average)) ? "" : " blank-line"}">${rcEsc(rc.principalRemark || rc.suggestedPrincipalRemark || averageRemark(rc.average))}</div>
+              <div class="remark-text${(rc.principalRemark || autoPrincipalRemark(rc.average)) ? "" : " blank-line"}">${rcEsc(rc.principalRemark || autoPrincipalRemark(rc.average))}</div>
             </div>
           </div>
 
@@ -10631,7 +10650,7 @@ Answer: False</pre>
 
         <div style="margin-top:14px;">
           <label for="rcTeacherRemarkInput">Class Teacher's Remark</label>
-          <textarea id="rcTeacherRemarkInput" rows="2" style="width:100%; padding:10px; border-radius:7px; border:1px solid #ccc; font-family:inherit;">${data.teacherRemark || ""}</textarea>
+          <textarea id="rcTeacherRemarkInput" rows="2" style="width:100%; padding:10px; border-radius:7px; border:1px solid #ccc; font-family:inherit;">${data.teacherRemark || autoTeacherRemark(data.average)}</textarea>
           <button type="button" id="rcSaveTeacherRemarkBtn" style="margin-top:6px;">Save Teacher Remark</button>
           <div id="rcTeacherRemarkMsg" class="msg"></div>
         </div>
@@ -10639,8 +10658,8 @@ Answer: False</pre>
         ${showPrincipalField ? `
           <div style="margin-top:14px;">
             <label for="rcPrincipalRemarkInput">Principal's Remark</label>
-            <textarea id="rcPrincipalRemarkInput" rows="2" style="width:100%; padding:10px; border-radius:7px; border:1px solid #ccc; font-family:inherit;">${data.principalRemark || data.suggestedPrincipalRemark || ""}</textarea>
-            <p style="font-size:0.8em; color:#888; margin-top:4px;">Suggested based on average: "${data.suggestedPrincipalRemark}"</p>
+            <textarea id="rcPrincipalRemarkInput" rows="2" style="width:100%; padding:10px; border-radius:7px; border:1px solid #ccc; font-family:inherit;">${data.principalRemark || autoPrincipalRemark(data.average)}</textarea>
+            <p style="font-size:0.8em; color:#888; margin-top:4px;">Filled in automatically from the average. Edit and save only if you want to change it.</p>
             <button type="button" id="rcSavePrincipalRemarkBtn" style="margin-top:6px;">Save Principal Remark</button>
             <div id="rcPrincipalRemarkMsg" class="msg"></div>
           </div>
@@ -13857,10 +13876,11 @@ Answer: False</pre>
 
   function printMasterList() {
     if (!resLoadedStudents.length || !resLoadedContext) return;
-    const thead = `<tr><th>S/N</th><th>Adm. No</th><th>Name</th><th>CA1 (15)</th><th>CA2 (15)</th><th>Exam (70)</th><th>Total (100)</th><th>Grade</th></tr>`;
+    const thead = `<tr><th>S/N</th><th>Adm. No</th><th>Name</th><th>CA1 (15)</th><th>CA2 (15)</th><th>Exam (70)</th><th>Total (100)</th><th>Grade</th><th>Remark</th></tr>`;
     const rows = resLoadedStudents.map((s, i) => {
       const hasAny = s.ca1 != null || s.ca2 != null || s.exam != null;
       const total = (s.ca1 || 0) + (s.ca2 || 0) + (s.exam || 0);
+      const grade = hasAny ? (s.grade || computeGradeClient(total)) : "";
       return `<tr>
         <td>${i + 1}</td>
         <td>${s.admission_no || ""}</td>
@@ -13869,7 +13889,8 @@ Answer: False</pre>
         <td>${s.ca2 ?? ""}</td>
         <td>${s.exam ?? ""}</td>
         <td>${hasAny ? total : ""}</td>
-        <td>${s.grade || ""}</td>
+        <td>${grade || ""}</td>
+        <td>${grade ? gradeRemark(grade) : ""}</td>
       </tr>`;
     }).join("");
     resOpenPrintWindow("Results Master List", resSubtitleHtml(), thead, rows, false, resLoadedContext.className);
@@ -13991,7 +14012,7 @@ Answer: False</pre>
     if (!rrContext) return;
     const thead = `<tr><th>S/N</th><th>Adm. No</th><th>Name</th>` +
       rrSubjects.map(s => `<th>${s.name}</th>`).join("") +
-      `<th>Grand Total</th><th>Average</th><th>Position</th></tr>`;
+      `<th>Grand Total</th><th>Average</th><th>Position</th><th>Remark</th><th>Class Teacher's Remark</th><th>Principal's Remark</th></tr>`;
 
     const rowsData = rrStudents.map(stu => {
       let grandTotal = 0, subjectCount = 0;
@@ -14002,7 +14023,8 @@ Answer: False</pre>
         const total = (r.ca1 || 0) + (r.ca2 || 0) + (r.exam || 0);
         grandTotal += total;
         subjectCount++;
-        return total;
+        const g = r.grade || computeGradeClient(total);
+        return `${total}<br><small>${g || ""}</small>`;
       });
       const average = subjectCount ? (grandTotal / subjectCount) : null;
       return { stu, cells, grandTotal: subjectCount ? grandTotal : null, average };
@@ -14030,6 +14052,9 @@ Answer: False</pre>
         <td>${r.grandTotal ?? ""}</td>
         <td>${r.average != null ? r.average.toFixed(1) : ""}</td>
         <td>${positionByIdx[i] ?? ""}</td>
+        <td>${r.average != null ? averageRemark(r.average) : ""}</td>
+        <td>${r.average != null ? autoTeacherRemark(r.average) : ""}</td>
+        <td>${r.average != null ? autoPrincipalRemark(r.average) : ""}</td>
       </tr>
     `).join("");
 
