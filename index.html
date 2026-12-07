@@ -2478,6 +2478,21 @@ We invite you to join our school family and experience quality, values-based edu
         <div id="ttLoadMsg" class="msg"></div>
 
         <div id="ttGridWrap" style="margin-top:16px;"></div>
+
+        <div id="ttAutoBox" style="display:none; margin-top:28px; padding-top:16px; border-top:2px solid #e6d9b8;">
+          <h3 style="margin-bottom:4px;">Auto-fill Timetable</h3>
+          <p class="sub">Fills the timetable for many classes at once. No teacher is placed in two classes in the same period. You see a preview first and nothing is saved until you tap Save.</p>
+          <button type="button" id="ttAutoOpenBtn" class="submit" style="width:auto; display:inline-block;">Set up auto-fill</button>
+          <div id="ttAutoPanel" style="display:none; margin-top:12px;">
+            <label>Classes to fill</label>
+            <div id="ttAutoClasses"></div>
+            <label style="margin-top:12px;">Periods per week for each subject</label>
+            <div id="ttAutoSubjects"></div>
+            <button type="button" id="ttAutoRunBtn" class="submit" style="width:auto; display:inline-block; margin-top:12px;">Generate preview</button>
+            <div id="ttAutoMsg" class="msg"></div>
+            <div id="ttAutoResult"></div>
+          </div>
+        </div>
       </div>
 
       <div id="section-assignments" class="admin-section">
@@ -5048,7 +5063,10 @@ Answer: False</pre>
 
   // ---------- Student dashboard: own timetable ----------
   const STU_TT_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
-  const STU_TT_BREAKS = [{ start_time: "10:40", end_time: "11:00", isBreak: true, label: "Break" }];
+  const STU_TT_BREAKS = [
+    { start_time: "10:00", end_time: "10:30", isBreak: true, label: "Long Break" },
+    { start_time: "12:30", end_time: "12:40", isBreak: true, label: "Short Break" }
+  ];
 
   function stuEsc(t) {
     return String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -5818,6 +5836,7 @@ Answer: False</pre>
     }
     if (toolName === "timetable") {
       populateTtClassSelect();
+      ttInitAutoBox();
     }
     if (toolName === "assignments") {
       populateAssignClassInput();
@@ -8611,11 +8630,13 @@ Answer: False</pre>
     { start: "08:00", end: "08:40", label: "" },
     { start: "08:40", end: "09:20", label: "" },
     { start: "09:20", end: "10:00", label: "" },
-    { start: "10:00", end: "10:40", label: "" },
-    { start: "10:40", end: "11:00", label: "Break" },
-    { start: "11:00", end: "11:40", label: "" },
-    { start: "11:40", end: "12:20", label: "" },
-    { start: "12:20", end: "13:00", label: "" }
+    { start: "10:00", end: "10:30", label: "Long Break" },
+    { start: "10:30", end: "11:10", label: "" },
+    { start: "11:10", end: "11:50", label: "" },
+    { start: "11:50", end: "12:30", label: "" },
+    { start: "12:30", end: "12:40", label: "Short Break" },
+    { start: "12:40", end: "13:20", label: "" },
+    { start: "13:20", end: "14:00", label: "" }
   ];
   const TT_TITLE_KEY_PREFIX = "fis_tt_title_";
 
@@ -8943,6 +8964,358 @@ Answer: False</pre>
 
     loadTimetable();
   }
+
+  // =====================================================================
+  // TIMETABLE AUTO-FILL (General Admin) — fills all selected classes at
+  // once and never puts one teacher in two classes in the same period.
+  // =====================================================================
+  const TT_PERIODS = TT_DEFAULT_COLS.filter(c => !c.label);
+  const TT_AUTO_PPW_KEY = "fis_tt_ppw";
+  let ttAuto = { data: null, result: null, ppw: {} };
+
+  function ttEsc(t) {
+    return String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+  function ttMin(t) {
+    const p = String(t || "").split(":");
+    return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
+  }
+  function ttNameKey(n) { return String(n || "").trim().toLowerCase(); }
+  function ttIsHeavy(n) { return /math|english|physics|chemistry|biology|basic science|basic tech|further/i.test(n); }
+  function ttIsLight(n) { return /physical|\bp\.?h\.?e\b|sport|music|\bart\b|creative|cultural|home\s*ec|club|games/i.test(n); }
+  function ttDefaultPpw(n) {
+    if (/math|english/i.test(n)) return 5;
+    if (ttIsHeavy(n)) return 4;
+    if (ttIsLight(n)) return 2;
+    return 3;
+  }
+
+  // Returns { grid, slots, stats, unplaced, noTeacher, overloaded }.
+  function ttAutoGenerate(data, classIds, ppwByKey) {
+    const days = TT_DAYS, periods = TT_PERIODS;
+    const D = days.length, P = periods.length;
+    const classes = data.classes.filter(c => classIds.includes(c.id));
+
+    const teacherOf = {};
+    data.assignments.forEach(a => {
+      const k = a.class_id + "|" + a.subject_id;
+      if (!teacherOf[k]) teacherOf[k] = { id: a.teacher_id, name: a.teacher_name };
+    });
+
+    // Periods already taken by classes we are NOT regenerating.
+    const fixedBusy = new Set();
+    data.slots.forEach(s => {
+      if (!s.teacher_id || classIds.includes(s.class_id)) return;
+      const di = days.indexOf(s.day_of_week);
+      if (di < 0) return;
+      const ss = ttMin(s.start_time);
+      const se = s.end_time ? ttMin(s.end_time) : ss + 40;
+      periods.forEach((p, pi) => {
+        if (ss < ttMin(p.end) && ttMin(p.start) < se) fixedBusy.add(s.teacher_id + "|" + di + "|" + pi);
+      });
+    });
+
+    const jobs = classes.map(c => {
+      const subs = data.classSubjects.filter(r => r.class_id === c.id);
+      const entries = subs.map(r => {
+        let n = ppwByKey[ttNameKey(r.subject_name)];
+        if (n == null || isNaN(n)) n = ttDefaultPpw(r.subject_name);
+        return { r, n, heavy: ttIsHeavy(r.subject_name), light: ttIsLight(r.subject_name), cut: 0 };
+      });
+      // A week only has D*P periods. If a class asks for more, trim the lightest subjects
+      // first (never below 1 period), then drop the lightest subjects, and never touch core ones.
+      const rank = e => (e.light ? 0 : e.heavy ? 2 : 1);
+      let total = entries.reduce((a, e) => a + e.n, 0);
+      while (total > D * P) {
+        const pool = entries.filter(e => e.n > 1).sort((a, b) => rank(a) - rank(b) || b.n - a.n);
+        const target = pool.length ? pool[0] : entries.filter(e => e.n > 0).sort((a, b) => rank(a) - rank(b))[0];
+        if (!target) break;
+        target.n--; target.cut++; total--;
+      }
+      const trimmed = entries.filter(e => e.cut > 0).map(e => e.r.subject_name + " −" + e.cut);
+      const lessons = [];
+      entries.forEach(e => {
+        const teacher = teacherOf[c.id + "|" + e.r.subject_id] || null;
+        for (let i = 0; i < e.n; i++) {
+          lessons.push({ classId: c.id, subjectId: e.r.subject_id, name: e.r.subject_name, n: e.n, teacher, heavy: e.heavy, light: e.light });
+        }
+      });
+      return { cls: c, subs, lessons, trimmed };
+    });
+
+    const teacherLoad = {};
+    const allLessons = [];
+    jobs.forEach(j => j.lessons.forEach(l => {
+      allLessons.push(l);
+      if (l.teacher) teacherLoad[l.teacher.id] = (teacherLoad[l.teacher.id] || 0) + 1;
+    }));
+
+    function attempt() {
+      const grid = {};
+      classes.forEach(c => { grid[c.id] = Array.from({ length: D }, () => Array(P).fill(null)); });
+      const busy = new Set(fixedBusy);
+      const teacherDay = {}, subjDay = {}, dayFill = {};
+      // Busiest teachers first, so the hardest-to-fit lessons get first pick of slots.
+      const order = allLessons
+        .map(l => ({ l, k: (l.teacher ? teacherLoad[l.teacher.id] : 0) + Math.random() * 6 }))
+        .sort((a, b) => b.k - a.k)
+        .map(x => x.l);
+      const unplaced = [];
+      let cost = 0;
+
+      for (const l of order) {
+        const cap = Math.max(1, Math.ceil(l.n / D));
+        let best = null;
+        for (let pass = 0; pass < 2 && !best; pass++) {
+          const limit = cap + pass;
+          for (let d = 0; d < D; d++) {
+            if ((subjDay[l.classId + "|" + l.subjectId + "|" + d] || 0) >= limit) continue;
+            const row = grid[l.classId][d];
+            for (let p = 0; p < P; p++) {
+              if (row[p]) continue;
+              if (l.teacher && busy.has(l.teacher.id + "|" + d + "|" + p)) continue;
+              let c = Math.random() * 2;
+              if (l.heavy) c += p * 3;
+              else if (l.light) c += (P - 1 - p) * 1.5;
+              else c += Math.abs(p - (P - 1) / 2) * 0.3;
+              if ((p > 0 && row[p - 1] && row[p - 1].subjectId === l.subjectId) ||
+                  (p < P - 1 && row[p + 1] && row[p + 1].subjectId === l.subjectId)) c += 25;
+              c += (dayFill[l.classId + "|" + d] || 0) * 2;
+              for (let od = 0; od < D; od++) {
+                if (od === d) continue;
+                const o = grid[l.classId][od][p];
+                if (o && o.subjectId === l.subjectId) c += 2;
+              }
+              if (l.teacher) {
+                const td = teacherDay[l.teacher.id + "|" + d] || 0;
+                if (td >= 5) c += (td - 4) * 10;
+              }
+              if (pass) c += 15;
+              if (!best || c < best.c) best = { d, p, c };
+            }
+          }
+        }
+        if (!best) { unplaced.push(l); continue; }
+        grid[l.classId][best.d][best.p] = l;
+        if (l.teacher) {
+          busy.add(l.teacher.id + "|" + best.d + "|" + best.p);
+          teacherDay[l.teacher.id + "|" + best.d] = (teacherDay[l.teacher.id + "|" + best.d] || 0) + 1;
+        }
+        const sk = l.classId + "|" + l.subjectId + "|" + best.d;
+        subjDay[sk] = (subjDay[sk] || 0) + 1;
+        dayFill[l.classId + "|" + best.d] = (dayFill[l.classId + "|" + best.d] || 0) + 1;
+        cost += best.c;
+      }
+      return { grid, unplaced, cost };
+    }
+
+    let best = null;
+    const t0 = Date.now();
+    for (let i = 0; i < 60; i++) {
+      const r = attempt();
+      if (!best || r.unplaced.length < best.unplaced.length ||
+          (r.unplaced.length === best.unplaced.length && r.cost < best.cost)) best = r;
+      if (Date.now() - t0 > 2500) break;
+    }
+
+    const slots = [], stats = [];
+    jobs.forEach(j => {
+      let placed = 0;
+      for (let d = 0; d < D; d++) {
+        for (let p = 0; p < P; p++) {
+          const l = best.grid[j.cls.id][d][p];
+          if (!l) continue;
+          placed++;
+          slots.push({
+            classId: j.cls.id, subjectId: l.subjectId, teacherId: l.teacher ? l.teacher.id : null,
+            dayOfWeek: days[d], startTime: periods[p].start, endTime: periods[p].end
+          });
+        }
+      }
+      stats.push({ cls: j.cls, requested: j.lessons.length, placed, free: D * P - placed, trimmed: j.trimmed });
+    });
+
+    // Lessons that could not be placed, grouped by class + subject.
+    const clsName = {}; classes.forEach(c => { clsName[c.id] = c.name; });
+    const upMap = {};
+    best.unplaced.forEach(l => {
+      const k = l.classId + "|" + l.subjectId;
+      if (!upMap[k]) upMap[k] = { cls: clsName[l.classId], subject: l.name, teacher: l.teacher ? l.teacher.name : "", count: 0 };
+      upMap[k].count++;
+    });
+
+    const ntSeen = new Set(), noTeacher = [];
+    jobs.forEach(j => j.subs.forEach(r => {
+      const k = j.cls.id + "|" + r.subject_id;
+      if (!teacherOf[k] && !ntSeen.has(k)) { ntSeen.add(k); noTeacher.push(j.cls.name + " – " + r.subject_name); }
+    }));
+
+    const tName = {}; data.assignments.forEach(a => { tName[a.teacher_id] = a.teacher_name; });
+    const fixedCount = {};
+    fixedBusy.forEach(k => { const t = k.split("|")[0]; fixedCount[t] = (fixedCount[t] || 0) + 1; });
+    const overloaded = Object.keys(teacherLoad)
+      .filter(t => teacherLoad[t] + (fixedCount[t] || 0) > D * P)
+      .map(t => ({ name: tName[t] || "A teacher", periods: teacherLoad[t] + (fixedCount[t] || 0) }));
+
+    return { grid: best.grid, slots, stats, unplaced: Object.values(upMap), noTeacher, overloaded };
+  }
+
+  const TT_CELL = "border:1px solid #e6d9b8; padding:6px; font-size:12px; vertical-align:top;";
+
+  function ttInitAutoBox() {
+    const box = el("ttAutoBox");
+    if (box) box.style.display = currentAdminRole === "general_admin" ? "block" : "none";
+  }
+
+  async function ttAutoLoadData() {
+    try {
+      const res = await fetchWithTimeout(API_BASE + "/api/timetable/generate-data", { method: "GET", headers: authHeaders() }, 30000);
+      const data = await res.json();
+      if (!res.ok) { showMsg("ttAutoMsg", data.error || "Could not load the school data.", "error"); return false; }
+      ttAuto.data = data;
+      return true;
+    } catch (err) {
+      showMsg("ttAutoMsg", (err && err.message) || "Could not reach the portal server. Check your connection.", "error");
+      return false;
+    }
+  }
+
+  function ttRenderAutoSetup() {
+    const d = ttAuto.data;
+    const subjCount = {};
+    d.classSubjects.forEach(r => { subjCount[r.class_id] = (subjCount[r.class_id] || 0) + 1; });
+
+    el("ttAutoClasses").innerHTML = d.classes.map(c => `
+      <label style="display:flex; align-items:center; gap:8px; margin:4px 0; font-weight:400;">
+        <input type="checkbox" class="tt-auto-class" value="${ttEsc(c.id)}" ${subjCount[c.id] ? "checked" : "disabled"} style="width:auto; margin:0;">
+        <span>${ttEsc(c.name)} <span style="color:#8a7a56; font-size:12px;">(${subjCount[c.id] || 0} subjects${subjCount[c.id] ? "" : " — none set up yet"})</span></span>
+      </label>`).join("");
+
+    const names = new Map();
+    d.classSubjects.forEach(r => { const k = ttNameKey(r.subject_name); if (!names.has(k)) names.set(k, r.subject_name); });
+    const rows = [...names.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    el("ttAutoSubjects").innerHTML = rows.map(([k, n]) => {
+      const v = ttAuto.ppw[k] != null ? ttAuto.ppw[k] : ttDefaultPpw(n);
+      return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin:4px 0;">
+        <span>${ttEsc(n)}</span>
+        <input type="number" class="tt-auto-ppw" data-key="${ttEsc(k)}" min="0" max="10" value="${v}" style="width:70px; margin:0;">
+      </div>`;
+    }).join("");
+  }
+
+  async function ttAutoOpen() {
+    clearMsg("ttAutoMsg");
+    el("ttAutoPanel").style.display = "block";
+    el("ttAutoResult").innerHTML = "";
+    ttAuto.result = null;
+    try { ttAuto.ppw = JSON.parse(localStorage.getItem(TT_AUTO_PPW_KEY) || "{}") || {}; } catch (e) { ttAuto.ppw = {}; }
+    if (!(await ttAutoLoadData())) return;
+    ttRenderAutoSetup();
+  }
+
+  async function ttAutoRun() {
+    clearMsg("ttAutoMsg");
+    if (!ttAuto.data && !(await ttAutoLoadData())) return;
+    const classIds = [...document.querySelectorAll(".tt-auto-class:checked")].map(x => x.value);
+    if (!classIds.length) { showMsg("ttAutoMsg", "Select at least one class.", "error"); return; }
+    const ppw = {};
+    document.querySelectorAll(".tt-auto-ppw").forEach(i => {
+      const v = parseInt(i.value, 10);
+      ppw[i.dataset.key] = isNaN(v) ? 0 : Math.max(0, Math.min(10, v));
+    });
+    try { localStorage.setItem(TT_AUTO_PPW_KEY, JSON.stringify(ppw)); } catch (e) {}
+    ttAuto.ppw = ppw;
+    ttAuto.result = ttAutoGenerate(ttAuto.data, classIds, ppw);
+    ttRenderAutoResult();
+  }
+
+  function ttRenderAutoPreview(classId) {
+    const r = ttAuto.result;
+    const grid = r.grid[classId];
+    const head = `<tr><th style="${TT_CELL}">Day</th>${TT_DEFAULT_COLS.map(c =>
+      `<th style="${TT_CELL}">${c.label ? ttEsc(c.label) + "<br>" : ""}<small style="font-weight:400;">${c.start}–${c.end}</small></th>`).join("")}</tr>`;
+    const body = TT_DAYS.map((day, d) => {
+      const cells = TT_DEFAULT_COLS.map(c => {
+        if (c.label) return `<td style="${TT_CELL} text-align:center; color:#8a7a56;">${ttEsc(c.label)}</td>`;
+        const pi = TT_PERIODS.findIndex(p => p.start === c.start);
+        const l = grid[d][pi];
+        return `<td style="${TT_CELL}">${l
+          ? `<div style="font-weight:600;">${ttEsc(l.name)}</div>${l.teacher ? `<div style="font-size:11px; color:#8a7a56;">${ttEsc(l.teacher.name)}</div>` : ""}`
+          : `<span style="color:#b9ad8c;">Free</span>`}</td>`;
+      }).join("");
+      return `<tr><td style="${TT_CELL} font-weight:600; white-space:nowrap;">${day}</td>${cells}</tr>`;
+    }).join("");
+    el("ttAutoGridPreview").innerHTML = `<div style="overflow-x:auto;"><table style="border-collapse:collapse; width:100%; min-width:900px;"><thead style="background:#f3e6c4;">${head}</thead><tbody>${body}</tbody></table></div>`;
+  }
+
+  function ttRenderAutoResult() {
+    const r = ttAuto.result;
+    const rows = r.stats.map(s => {
+      const missing = s.requested - s.placed;
+      return `<tr>
+        <td style="${TT_CELL}">${ttEsc(s.cls.name)}</td>
+        <td style="${TT_CELL} text-align:center;">${s.placed}</td>
+        <td style="${TT_CELL} text-align:center;">${s.free}</td>
+        <td style="${TT_CELL} text-align:center; ${missing > 0 ? "color:#b3261e; font-weight:600;" : ""}">${missing > 0 ? missing : "–"}</td>
+      </tr>`;
+    }).join("");
+
+    const notes = [];
+    r.overloaded.forEach(o => notes.push(`<b>${ttEsc(o.name)}</b> is assigned ${o.periods} periods a week but a week only has ${TT_DAYS.length * TT_PERIODS.length}. Give some of those classes to another teacher.`));
+    r.unplaced.slice(0, 12).forEach(u => notes.push(`<b>${ttEsc(u.cls)}</b>: ${u.count} period(s) of ${ttEsc(u.subject)} could not be placed${u.teacher ? " (" + ttEsc(u.teacher) + " is busy in every free slot)" : ""}.`));
+    if (r.unplaced.length > 12) notes.push(`…and ${r.unplaced.length - 12} more subjects could not be fully placed.`);
+    r.stats.filter(s => s.trimmed && s.trimmed.length).forEach(s => notes.push(`<b>${ttEsc(s.cls.name)}</b> asked for more than ${TT_DAYS.length * TT_PERIODS.length} periods, so these were reduced: ${ttEsc(s.trimmed.join(", "))}.`));
+    if (r.noTeacher.length) {
+      const shown = r.noTeacher.slice(0, 10).map(ttEsc).join("; ");
+      notes.push(`No teacher assigned yet (placed anyway, but clashes cannot be checked): ${shown}${r.noTeacher.length > 10 ? " …and " + (r.noTeacher.length - 10) + " more" : ""}.`);
+    }
+
+    el("ttAutoResult").innerHTML = `
+      <h4 style="margin:16px 0 6px;">Preview</h4>
+      <div style="overflow-x:auto;"><table style="border-collapse:collapse; width:100%;">
+        <thead style="background:#f3e6c4;"><tr>
+          <th style="${TT_CELL}">Class</th><th style="${TT_CELL}">Placed</th><th style="${TT_CELL}">Free</th><th style="${TT_CELL}">Not placed</th>
+        </tr></thead><tbody>${rows}</tbody></table></div>
+      ${notes.length ? `<div style="margin-top:10px; font-size:13px; line-height:1.5;">${notes.map(n => `<p style="margin:6px 0;">• ${n}</p>`).join("")}</div>` : `<p style="margin-top:10px; font-size:13px; color:#2e7d32;">No teacher is in two classes at the same time.</p>`}
+      <label for="ttAutoPreviewClass" style="margin-top:12px;">Look at a class</label>
+      <select id="ttAutoPreviewClass">${r.stats.map(s => `<option value="${ttEsc(s.cls.id)}">${ttEsc(s.cls.name)}</option>`).join("")}</select>
+      <div id="ttAutoGridPreview" style="margin-top:10px;"></div>
+      <div style="margin-top:12px;">
+        <button type="button" id="ttAutoShuffleBtn" class="submit" style="width:auto; display:inline-block;">Shuffle</button>
+        <button type="button" id="ttAutoSaveBtn" class="submit" style="width:auto; display:inline-block; margin-left:8px;">Save to ${r.stats.length} class(es)</button>
+      </div>
+      <div id="ttAutoSaveMsg" class="msg"></div>`;
+
+    el("ttAutoPreviewClass").addEventListener("change", e => ttRenderAutoPreview(e.target.value));
+    el("ttAutoShuffleBtn").addEventListener("click", ttAutoRun);
+    el("ttAutoSaveBtn").addEventListener("click", ttAutoSave);
+    ttRenderAutoPreview(r.stats[0].cls.id);
+  }
+
+  async function ttAutoSave() {
+    const r = ttAuto.result;
+    if (!r) return;
+    const classIds = r.stats.map(s => s.cls.id);
+    if (!confirm(`This replaces the existing timetable for ${classIds.length} class(es) with the preview above. Continue?`)) return;
+    showMsg("ttAutoSaveMsg", "Saving…", "");
+    try {
+      const res = await fetchWithTimeout(API_BASE + "/api/timetable/bulk-save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ classIds, slots: r.slots })
+      }, 45000);
+      const data = await res.json();
+      if (!res.ok) { showMsg("ttAutoSaveMsg", data.error || "Could not save the timetable.", "error"); return; }
+      showMsg("ttAutoSaveMsg", data.message || "Timetable saved.", "success");
+      ttAuto.data = null; // saved slots changed, so reload before the next run
+      if (ttCurrentClassId && classIds.includes(ttCurrentClassId)) loadTimetable();
+    } catch (err) {
+      showMsg("ttAutoSaveMsg", (err && err.message) || "Could not reach the portal server. Check your connection.", "error");
+    }
+  }
+
+  el("ttAutoOpenBtn").addEventListener("click", ttAutoOpen);
+  el("ttAutoRunBtn").addEventListener("click", ttAutoRun);
 
   let attendanceState = {}; // studentId -> status
 
