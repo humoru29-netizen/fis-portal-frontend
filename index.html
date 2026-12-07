@@ -2488,6 +2488,10 @@ We invite you to join our school family and experience quality, values-based edu
             <div id="ttAutoClasses"></div>
             <label style="margin-top:12px;">Periods per week for each subject</label>
             <div id="ttAutoSubjects"></div>
+            <label style="display:flex; align-items:center; gap:8px; margin:12px 0 0; font-weight:400;">
+              <input type="checkbox" id="ttAutoTwins" checked style="width:auto; margin:0;">
+              <span>Give arms A and B of a class (e.g. JSS 1A and JSS 1B) the same timetable</span>
+            </label>
             <button type="button" id="ttAutoRunBtn" class="submit" style="width:auto; display:inline-block; margin-top:12px;">Generate preview</button>
             <div id="ttAutoMsg" class="msg"></div>
             <div id="ttAutoResult"></div>
@@ -8990,8 +8994,15 @@ Answer: False</pre>
     return 3;
   }
 
-  // Returns { grid, slots, stats, unplaced, noTeacher, overloaded }.
-  function ttAutoGenerate(data, classIds, ppwByKey) {
+  // "JSS 1A" / "JSS1 B" / "Primary 3 - A" -> { base: "jss 1", arm: "A" }. Only arms A and B pair up.
+  function ttTwinKey(name) {
+    const m = /^(.*?[0-9\s\-_])\s*([AB])$/i.exec(String(name || "").trim());
+    return m && m[1].trim() ? { base: m[1].trim().toLowerCase().replace(/\s+/g, " "), arm: m[2].toUpperCase() } : null;
+  }
+
+  // Returns { grid, slots, stats, unplaced, noTeacher, overloaded, twins, twinNotes, sharedTeacher }.
+  // opts.twins = true makes arms A and B of the same class share one identical timetable.
+  function ttAutoGenerate(data, classIds, ppwByKey, opts) {
     const days = TT_DAYS, periods = TT_PERIODS;
     const D = days.length, P = periods.length;
     const classes = data.classes.filter(c => classIds.includes(c.id));
@@ -9043,12 +9054,55 @@ Answer: False</pre>
       return { cls: c, subs, lessons, trimmed };
     });
 
+    // Work in "items": one lesson, or a mirrored pair of lessons (arm A + arm B) that must
+    // land in the same day and period.
+    const twinPairs = [], inPair = new Set();
+    if (opts && opts.twins) {
+      const byBase = {};
+      classes.forEach(c => {
+        const t = ttTwinKey(c.name);
+        if (t) (byBase[t.base] = byBase[t.base] || {})[t.arm] = c;
+      });
+      Object.values(byBase).forEach(g => {
+        if (g.A && g.B) { twinPairs.push([g.A, g.B]); inPair.add(g.A.id); inPair.add(g.B.id); }
+      });
+    }
+    const jobOf = {};
+    jobs.forEach(j => { jobOf[j.cls.id] = j; });
+    const mkItem = parts => ({ parts, n: parts[0].n, heavy: parts[0].heavy, light: parts[0].light, name: parts[0].name });
+    const items = [];
+    jobs.forEach(j => { if (!inPair.has(j.cls.id)) j.lessons.forEach(l => items.push(mkItem([l]))); });
+    const twinNotes = [], sharedSeen = new Set(), sharedTeacher = [];
+    twinPairs.forEach(([ca, cb]) => {
+      const group = job => {
+        const m = {};
+        job.lessons.forEach(l => { const k = ttNameKey(l.name); (m[k] = m[k] || []).push(l); });
+        return m;
+      };
+      const ma = group(jobOf[ca.id]), mb = group(jobOf[cb.id]);
+      const differ = [];
+      new Set([...Object.keys(ma), ...Object.keys(mb)]).forEach(k => {
+        const la = ma[k] || [], lb = mb[k] || [];
+        const common = Math.min(la.length, lb.length);
+        for (let i = 0; i < common; i++) {
+          items.push(mkItem([la[i], lb[i]]));
+          if (la[i].teacher && lb[i].teacher && la[i].teacher.id === lb[i].teacher.id) {
+            const sk = ca.id + "|" + la[i].subjectId;
+            if (!sharedSeen.has(sk)) { sharedSeen.add(sk); sharedTeacher.push({ a: ca.name, b: cb.name, subject: la[i].name, teacher: la[i].teacher.name }); }
+          }
+        }
+        for (let i = common; i < la.length; i++) items.push(mkItem([la[i]]));
+        for (let i = common; i < lb.length; i++) items.push(mkItem([lb[i]]));
+        if (la.length !== lb.length) differ.push((la[0] || lb[0]).name);
+      });
+      twinNotes.push({ a: ca.name, b: cb.name, differ });
+    });
+
     const teacherLoad = {};
-    const allLessons = [];
-    jobs.forEach(j => j.lessons.forEach(l => {
-      allLessons.push(l);
-      if (l.teacher) teacherLoad[l.teacher.id] = (teacherLoad[l.teacher.id] || 0) + 1;
-    }));
+    items.forEach(it => {
+      const ids = new Set(it.parts.filter(pt => pt.teacher).map(pt => pt.teacher.id));
+      ids.forEach(id => { teacherLoad[id] = (teacherLoad[id] || 0) + 1; });
+    });
 
     function attempt() {
       const grid = {};
@@ -9056,54 +9110,66 @@ Answer: False</pre>
       const busy = new Set(fixedBusy);
       const teacherDay = {}, subjDay = {}, dayFill = {};
       // Busiest teachers first, so the hardest-to-fit lessons get first pick of slots.
-      const order = allLessons
-        .map(l => ({ l, k: (l.teacher ? teacherLoad[l.teacher.id] : 0) + Math.random() * 6 }))
+      const order = items
+        .map(it => {
+          const t = it.parts.find(pt => pt.teacher);
+          return { it, k: (t ? teacherLoad[t.teacher.id] : 0) + Math.random() * 6 };
+        })
         .sort((a, b) => b.k - a.k)
-        .map(x => x.l);
+        .map(x => x.it);
       const unplaced = [];
       let cost = 0;
 
-      for (const l of order) {
-        const cap = Math.max(1, Math.ceil(l.n / D));
+      for (const it of order) {
+        const parts = it.parts;
+        const cap = Math.max(1, Math.ceil(it.n / D));
         let best = null;
         for (let pass = 0; pass < 2 && !best; pass++) {
           const limit = cap + pass;
           for (let d = 0; d < D; d++) {
-            if ((subjDay[l.classId + "|" + l.subjectId + "|" + d] || 0) >= limit) continue;
-            const row = grid[l.classId][d];
+            if (parts.some(pt => (subjDay[pt.classId + "|" + pt.subjectId + "|" + d] || 0) >= limit)) continue;
             for (let p = 0; p < P; p++) {
-              if (row[p]) continue;
-              if (l.teacher && busy.has(l.teacher.id + "|" + d + "|" + p)) continue;
+              if (parts.some(pt => grid[pt.classId][d][p])) continue;
+              if (parts.some(pt => pt.teacher && busy.has(pt.teacher.id + "|" + d + "|" + p))) continue;
               let c = Math.random() * 2;
-              if (l.heavy) c += p * 3;
-              else if (l.light) c += (P - 1 - p) * 1.5;
+              if (it.heavy) c += p * 3;
+              else if (it.light) c += (P - 1 - p) * 1.5;
               else c += Math.abs(p - (P - 1) / 2) * 0.3;
-              if ((p > 0 && row[p - 1] && row[p - 1].subjectId === l.subjectId) ||
-                  (p < P - 1 && row[p + 1] && row[p + 1].subjectId === l.subjectId)) c += 25;
-              c += (dayFill[l.classId + "|" + d] || 0) * 2;
-              for (let od = 0; od < D; od++) {
-                if (od === d) continue;
-                const o = grid[l.classId][od][p];
-                if (o && o.subjectId === l.subjectId) c += 2;
-              }
-              if (l.teacher) {
-                const td = teacherDay[l.teacher.id + "|" + d] || 0;
-                if (td >= 5) c += (td - 4) * 10;
+              for (const pt of parts) {
+                const row = grid[pt.classId][d];
+                if ((p > 0 && row[p - 1] && row[p - 1].subjectId === pt.subjectId) ||
+                    (p < P - 1 && row[p + 1] && row[p + 1].subjectId === pt.subjectId)) c += 25;
+                c += (dayFill[pt.classId + "|" + d] || 0) * 2;
+                for (let od = 0; od < D; od++) {
+                  if (od === d) continue;
+                  const o = grid[pt.classId][od][p];
+                  if (o && o.subjectId === pt.subjectId) c += 2;
+                }
+                if (pt.teacher) {
+                  const td = teacherDay[pt.teacher.id + "|" + d] || 0;
+                  if (td >= 5) c += (td - 4) * 10;
+                }
               }
               if (pass) c += 15;
               if (!best || c < best.c) best = { d, p, c };
             }
           }
         }
-        if (!best) { unplaced.push(l); continue; }
-        grid[l.classId][best.d][best.p] = l;
-        if (l.teacher) {
-          busy.add(l.teacher.id + "|" + best.d + "|" + best.p);
-          teacherDay[l.teacher.id + "|" + best.d] = (teacherDay[l.teacher.id + "|" + best.d] || 0) + 1;
-        }
-        const sk = l.classId + "|" + l.subjectId + "|" + best.d;
-        subjDay[sk] = (subjDay[sk] || 0) + 1;
-        dayFill[l.classId + "|" + best.d] = (dayFill[l.classId + "|" + best.d] || 0) + 1;
+        if (!best) { parts.forEach(pt => unplaced.push(pt)); continue; }
+        const countedTeachers = new Set();
+        parts.forEach(pt => {
+          grid[pt.classId][best.d][best.p] = pt;
+          if (pt.teacher) {
+            busy.add(pt.teacher.id + "|" + best.d + "|" + best.p);
+            if (!countedTeachers.has(pt.teacher.id)) {
+              countedTeachers.add(pt.teacher.id);
+              teacherDay[pt.teacher.id + "|" + best.d] = (teacherDay[pt.teacher.id + "|" + best.d] || 0) + 1;
+            }
+          }
+          const sk = pt.classId + "|" + pt.subjectId + "|" + best.d;
+          subjDay[sk] = (subjDay[sk] || 0) + 1;
+          dayFill[pt.classId + "|" + best.d] = (dayFill[pt.classId + "|" + best.d] || 0) + 1;
+        });
         cost += best.c;
       }
       return { grid, unplaced, cost };
@@ -9157,7 +9223,7 @@ Answer: False</pre>
       .filter(t => teacherLoad[t] + (fixedCount[t] || 0) > D * P)
       .map(t => ({ name: tName[t] || "A teacher", periods: teacherLoad[t] + (fixedCount[t] || 0) }));
 
-    return { grid: best.grid, slots, stats, unplaced: Object.values(upMap), noTeacher, overloaded };
+    return { grid: best.grid, slots, stats, unplaced: Object.values(upMap), noTeacher, overloaded, twins: twinPairs.map(([x, y]) => [x.id, y.id]), twinNotes, sharedTeacher };
   }
 
   const TT_CELL = "border:1px solid #e6d9b8; padding:6px; font-size:12px; vertical-align:top;";
@@ -9225,7 +9291,7 @@ Answer: False</pre>
     });
     try { localStorage.setItem(TT_AUTO_PPW_KEY, JSON.stringify(ppw)); } catch (e) {}
     ttAuto.ppw = ppw;
-    ttAuto.result = ttAutoGenerate(ttAuto.data, classIds, ppw);
+    ttAuto.result = ttAutoGenerate(ttAuto.data, classIds, ppw, { twins: !!(el("ttAutoTwins") && el("ttAutoTwins").checked) });
     ttRenderAutoResult();
   }
 
@@ -9265,6 +9331,8 @@ Answer: False</pre>
     r.unplaced.slice(0, 12).forEach(u => notes.push(`<b>${ttEsc(u.cls)}</b>: ${u.count} period(s) of ${ttEsc(u.subject)} could not be placed${u.teacher ? " (" + ttEsc(u.teacher) + " is busy in every free slot)" : ""}.`));
     if (r.unplaced.length > 12) notes.push(`…and ${r.unplaced.length - 12} more subjects could not be fully placed.`);
     r.stats.filter(s => s.trimmed && s.trimmed.length).forEach(s => notes.push(`<b>${ttEsc(s.cls.name)}</b> asked for more than ${TT_DAYS.length * TT_PERIODS.length} periods, so these were reduced: ${ttEsc(s.trimmed.join(", "))}.`));
+    r.twinNotes.forEach(t => notes.push(`<b>${ttEsc(t.a)}</b> and <b>${ttEsc(t.b)}</b> have the same timetable.${t.differ.length ? " These subjects differ between the two (so they could not be matched): " + ttEsc(t.differ.join(", ")) + "." : ""}`));
+    r.sharedTeacher.forEach(x => notes.push(`<b>${ttEsc(x.teacher)}</b> teaches ${ttEsc(x.subject)} in both ${ttEsc(x.a)} and ${ttEsc(x.b)}, so those two classes will be taught together at the same time. Give one arm a different teacher if they should be in separate rooms.`));
     if (r.noTeacher.length) {
       const shown = r.noTeacher.slice(0, 10).map(ttEsc).join("; ");
       notes.push(`No teacher assigned yet (placed anyway, but clashes cannot be checked): ${shown}${r.noTeacher.length > 10 ? " …and " + (r.noTeacher.length - 10) + " more" : ""}.`);
@@ -9302,7 +9370,7 @@ Answer: False</pre>
       const res = await fetchWithTimeout(API_BASE + "/api/timetable/bulk-save", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ classIds, slots: r.slots })
+        body: JSON.stringify({ classIds, slots: r.slots, twins: r.twins })
       }, 45000);
       const data = await res.json();
       if (!res.ok) { showMsg("ttAutoSaveMsg", data.error || "Could not save the timetable.", "error"); return; }
