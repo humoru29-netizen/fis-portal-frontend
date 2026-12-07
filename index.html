@@ -2282,6 +2282,20 @@ We invite you to join our school family and experience quality, values-based edu
 
     <div id="birthdayAlert" class="birthday-alert" style="display:none;"></div>
 
+    <div id="teacherTodayCard" style="display:none; background:#fff; border:1px solid #e6d9b8; border-radius:14px; padding:14px; margin-bottom:16px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <h3 style="margin:0; font-size:16px;">My Lessons</h3>
+        <span style="display:flex; gap:6px;">
+          <button type="button" id="tchViewToday" style="border:1px solid var(--maroon); border-radius:16px; padding:5px 12px; font-size:13px; font-weight:600; cursor:pointer;">Today</button>
+          <button type="button" id="tchViewWeek" style="border:1px solid var(--maroon); border-radius:16px; padding:5px 12px; font-size:13px; font-weight:600; cursor:pointer;">Full week</button>
+        </span>
+      </div>
+      <p id="tchSummary" class="sub" style="margin:6px 0 8px;"></p>
+      <div id="tchBody"></div>
+      <div id="tchMsg" class="msg"></div>
+      <a class="refresh-link" id="tchRefresh">Refresh</a>
+    </div>
+
     <!-- ---------- TOOL GRID ---------- -->
     <div class="tool-grid" id="toolGrid">
       <button class="tool-tile" data-tool="approvals">
@@ -5497,6 +5511,7 @@ Answer: False</pre>
     // Return to the tool grid on every fresh sign-in.
     el("toolPanel").classList.remove("active");
     el("toolGrid").style.display = "grid";
+    tchHideCard();
   }
 
   function showTeacherDashboard(profile) {
@@ -5523,6 +5538,8 @@ Answer: False</pre>
     // Return to the tool grid on every fresh sign-in.
     el("toolPanel").classList.remove("active");
     el("toolGrid").style.display = "grid";
+    tchTT.slots = null;
+    tchShowCard(true);
   }
 
   function showCashierDashboard(profile) {
@@ -5549,6 +5566,7 @@ Answer: False</pre>
     // Return to the tool grid on every fresh sign-in.
     el("toolPanel").classList.remove("active");
     el("toolGrid").style.display = "grid";
+    tchHideCard();
   }
 
   function showDashboard(type, profile) {
@@ -5816,6 +5834,7 @@ Answer: False</pre>
   // ---------- Tool tiles: open a section, hide the grid ----------
   function openTool(toolName) {
     el("toolGrid").style.display = "none";
+    tchHideCard();
     el("toolPanel").classList.add("active");
     document.querySelectorAll(".admin-section").forEach(s => s.classList.remove("active"));
     el("section-" + toolName).classList.add("active");
@@ -5910,6 +5929,7 @@ Answer: False</pre>
   el("toolBack").addEventListener("click", () => {
     el("toolPanel").classList.remove("active");
     el("toolGrid").style.display = "grid";
+    if (currentAdminRole === "teacher") tchShowCard(true);
   });
 
   // ---------- Level toggle (Primary / Secondary / Overview) ----------
@@ -9384,6 +9404,146 @@ Answer: False</pre>
 
   el("ttAutoOpenBtn").addEventListener("click", ttAutoOpen);
   el("ttAutoRunBtn").addEventListener("click", ttAutoRun);
+
+
+  // =====================================================================
+  // TEACHER DASHBOARD: "My Lessons" card (today + full week)
+  // =====================================================================
+  let tchTT = { slots: null, view: "today" };
+  const TCH_DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+  function tchFmt(t) {
+    const p = String(t || "").split(":");
+    const h = parseInt(p[0], 10), m = parseInt(p[1], 10);
+    if (isNaN(h) || isNaN(m)) return t || "";
+    return ((h % 12) || 12) + ":" + String(m).padStart(2, "0") + (h >= 12 ? " PM" : " AM");
+  }
+
+  // One row per lesson. A teacher taking arms A and B together shows as "JSS 1A + JSS 1B".
+  function tchDayRows(day) {
+    const merged = {};
+    (tchTT.slots || []).filter(s => s.day_of_week === day).forEach(s => {
+      const k = s.start_time + "|" + s.subject_id;
+      if (!merged[k]) merged[k] = { start: s.start_time, end: s.end_time, subject: s.subject_name, classes: [] };
+      merged[k].classes.push(s.class_name);
+    });
+    const rows = Object.values(merged);
+    if (rows.length) {
+      TT_DEFAULT_COLS.filter(c => c.label).forEach(c => {
+        if (!rows.some(r => r.start === c.start)) rows.push({ start: c.start, end: c.end, isBreak: true, subject: c.label, classes: [] });
+      });
+    }
+    rows.sort((a, b) => String(a.start).localeCompare(String(b.start)));
+    return rows;
+  }
+
+  // Which lesson is happening now, and which comes next (only meaningful for today).
+  function tchMarks(rows, nowMin) {
+    const marks = {};
+    let nextDone = false;
+    rows.forEach((r, i) => {
+      if (r.isBreak) return;
+      const s = ttMin(r.start), e = ttMin(r.end);
+      if (nowMin >= s && nowMin < e) marks[i] = "now";
+      else if (nowMin < s && !nextDone) { marks[i] = "next"; nextDone = true; }
+    });
+    return marks;
+  }
+
+  function tchRowHtml(r, mark) {
+    if (r.isBreak) {
+      return `<div class="stu-tt-row stu-tt-break">
+        <div class="stu-tt-time">${tchFmt(r.start)}<small>to ${tchFmt(r.end)}</small></div>
+        <div class="stu-tt-subj">${ttEsc(r.subject)}</div></div>`;
+    }
+    const chip = mark === "now"
+      ? `<span class="stu-tt-today-chip" style="margin-left:6px;">Now</span>`
+      : mark === "next" ? `<span class="stu-tt-today-chip" style="margin-left:6px; background:#2e7d32;">Next</span>` : "";
+    return `<div class="stu-tt-row">
+      <div class="stu-tt-time">${tchFmt(r.start)}<small>to ${tchFmt(r.end)}</small></div>
+      <div><div class="stu-tt-subj">${ttEsc(r.subject)}${chip}</div>
+      <div class="stu-tt-teacher">${ttEsc(r.classes.join(" + "))}</div></div></div>`;
+  }
+
+  function tchRender() {
+    const body = el("tchBody");
+    if (!body) return;
+    const today = el("tchViewToday"), week = el("tchViewWeek");
+    [[today, "today"], [week, "week"]].forEach(([b, v]) => {
+      const on = tchTT.view === v;
+      b.style.background = on ? "var(--maroon)" : "#fff";
+      b.style.color = on ? "#fff" : "var(--maroon)";
+    });
+    const slots = tchTT.slots || [];
+    if (!slots.length) {
+      el("tchSummary").textContent = "";
+      body.innerHTML = `<div class="empty-state">No lessons have been put on the timetable for you yet.</div>`;
+      return;
+    }
+
+    const now = new Date();
+    const todayName = TCH_DAY_NAMES[now.getDay()];
+
+    if (tchTT.view === "week") {
+      el("tchSummary").textContent = "Your full week";
+      body.innerHTML = TT_DAYS.map(day => {
+        const rows = tchDayRows(day);
+        const count = rows.filter(r => !r.isBreak).length;
+        const isToday = day === todayName;
+        return `<div class="stu-tt-day${isToday ? " today" : ""}">
+          <h4>${day}${isToday ? `<span class="stu-tt-today-chip">Today</span>` : `<span style="font-size:12px; font-weight:400; color:var(--muted);">${count ? count + " lesson" + (count === 1 ? "" : "s") : ""}</span>`}</h4>
+          ${count ? rows.map(r => tchRowHtml(r, "")).join("") : `<div style="font-size:13px; color:var(--muted);">No lessons.</div>`}
+        </div>`;
+      }).join("");
+      return;
+    }
+
+    let day = todayName, weekend = false;
+    if (!TT_DAYS.includes(day)) { day = "Monday"; weekend = true; }
+    const rows = tchDayRows(day);
+    const count = rows.filter(r => !r.isBreak).length;
+    el("tchSummary").textContent = (weekend ? "It's the weekend. Here is Monday: " : day + ": ") +
+      (count ? count + " lesson" + (count === 1 ? "" : "s") : "no lessons");
+    const marks = weekend ? {} : tchMarks(rows, now.getHours() * 60 + now.getMinutes());
+    body.innerHTML = count
+      ? rows.map((r, i) => tchRowHtml(r, marks[i])).join("")
+      : `<div class="empty-state">You have no lessons on ${day}.</div>`;
+  }
+
+  async function tchLoad() {
+    const body = el("tchBody");
+    body.innerHTML = `<div class="empty-state">Loading your lessons…</div>`;
+    clearMsg("tchMsg");
+    try {
+      const res = await fetchWithTimeout(API_BASE + "/api/timetable/teacher/" + encodeURIComponent(currentStaffId), {
+        method: "GET", headers: authHeaders()
+      });
+      const data = await res.json();
+      if (!res.ok) { body.innerHTML = ""; showMsg("tchMsg", data.error || "Could not load your lessons.", "error"); return; }
+      tchTT.slots = data.slots || [];
+      tchRender();
+    } catch (err) {
+      body.innerHTML = "";
+      showMsg("tchMsg", (err && err.message) || "Could not reach the portal server. Check your connection.", "error");
+    }
+  }
+
+  function tchHideCard() { const c = el("teacherTodayCard"); if (c) c.style.display = "none"; }
+  function tchShowCard(reload) {
+    const c = el("teacherTodayCard");
+    if (!c) return;
+    c.style.display = "block";
+    if (reload || !tchTT.slots) tchLoad(); else tchRender();
+  }
+
+  el("tchViewToday").addEventListener("click", () => { tchTT.view = "today"; tchRender(); });
+  el("tchViewWeek").addEventListener("click", () => { tchTT.view = "week"; tchRender(); });
+  el("tchRefresh").addEventListener("click", () => tchLoad());
+  // Keep the "Now / Next" marks current while the card is on screen.
+  setInterval(() => {
+    const c = el("teacherTodayCard");
+    if (c && c.style.display !== "none" && tchTT.view === "today" && tchTT.slots) tchRender();
+  }, 60000);
 
   let attendanceState = {}; // studentId -> status
 
