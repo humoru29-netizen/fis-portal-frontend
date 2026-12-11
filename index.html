@@ -10646,6 +10646,13 @@ Answer: False</pre>
     return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
   }
 
+  // School name printed on report cards depends on the student's level.
+  function reportSchoolName(level) {
+    return level === "secondary"
+      ? "Faith International Secondary School, Itobe"
+      : "Faith International Bursary and Primary School, Itobe";
+  }
+
   function reportCardBlockHtml(rc) {
     const totalObtainable = rc.subjects.length * 100;
     const positionText = rc.position ? ordinal(rc.position) + (rc.outOf ? " out of " + rc.outOf : "") : "—";
@@ -10656,7 +10663,7 @@ Answer: False</pre>
           ${rc.student.photoUrl ? `<img class="student-photo" src="${rc.student.photoUrl}" alt="">` : ""}
           <div class="letterhead">
             <img src="data:image/png;base64,${SCHOOL_LOGO_BASE64}" alt="School Crest">
-            <h1>Faith International School, Itobe</h1>
+            <h1>${reportSchoolName(rc.student.level)}</h1>
             <p>Behind Deeper Life Bible Church, Itobe, Ofu Local Government Area, Kogi State</p>
             <p class="motto">"In God We Trust"</p>
           </div>
@@ -10694,7 +10701,7 @@ Answer: False</pre>
               <tr>
                 <th>S/N</th><th>Subject</th><th>CA1<br><span class="sub">/15</span></th>
                 <th>CA2<br><span class="sub">/15</span></th><th>Exam<br><span class="sub">/70</span></th>
-                <th>Total<br><span class="sub">/100</span></th><th>Grade</th><th>Remark</th>
+                <th>Total<br><span class="sub">/100</span></th><th>Highest<br><span class="sub">in class</span></th><th>Lowest<br><span class="sub">in class</span></th><th>Grade</th><th>Remark</th>
               </tr>
             </thead>
             <tbody>
@@ -10706,6 +10713,8 @@ Answer: False</pre>
                   <td>${s.ca2 ?? "—"}</td>
                   <td>${s.exam ?? "—"}</td>
                   <td><strong>${s.total}</strong></td>
+                  <td>${s.highest ?? "—"}</td>
+                  <td>${s.lowest ?? "—"}</td>
                   <td><strong>${s.grade || "—"}</strong></td>
                   <td class="left">${gradeRemark(s.grade)}</td>
                 </tr>
@@ -10760,7 +10769,7 @@ Answer: False</pre>
             Attendance: ${rc.attendance.present} present, ${rc.attendance.absent} absent, ${rc.attendance.late} late, ${rc.attendance.excused} excused
           </p>
 
-          <p class="footer">Faith International School, Itobe</p>
+          <p class="footer">${reportSchoolName(rc.student.level)}</p>
         </div>
       </div>
     `;
