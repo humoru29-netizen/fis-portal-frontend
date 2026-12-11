@@ -14136,6 +14136,16 @@ Answer: False</pre>
     );
   }
 
+  async function resClearOne(studentName, studentId) {
+    const { classId, subjectId, term, session } = resLoadedContext;
+    return submitOrQueue(
+      "POST",
+      "/api/results/clear",
+      { studentId, classId, subjectId, term, session },
+      "Clear result — " + studentName
+    );
+  }
+
   el("resModeAllBtn").addEventListener("click", () => {
     if (resEntryMode === "all") return;
     resEntryMode = "all";
@@ -14211,10 +14221,23 @@ Answer: False</pre>
         const ca2 = row.querySelector(".ca2-input").value;
         const exam = row.querySelector(".exam-input").value;
 
-        // Skip rows with nothing entered at all.
-        if (ca1 === "" && ca2 === "" && exam === "") continue;
+        const orig = resLoadedStudents.find(x => x.student_id === studentId);
+        const allBlank = ca1 === "" && ca2 === "" && exam === "";
+        // Nothing entered and nothing saved before: nothing to do.
+        if (allBlank && !(orig && orig.result_id)) continue;
 
         try {
+          // Everything blanked on a saved row = delete that saved row.
+          if (allBlank) {
+            const cleared = await resClearOne(name, studentId);
+            if (!cleared.ok) { failed++; continue; }
+            if (cleared.queued) { queued++; } else {
+              saved++;
+              if (orig) { orig.result_id = null; orig.ca1 = orig.ca2 = orig.exam = null; orig.grade = null; orig.status = null; }
+              row.querySelector(".grade-value").textContent = "— (cleared)";
+            }
+            continue;
+          }
           const result = await resSubmitOne(name, studentId, ca1, ca2, exam);
           if (!result.ok) {
             failed++;
@@ -14226,6 +14249,7 @@ Answer: False</pre>
           } else {
             saved++;
             row.querySelector(".grade-value").textContent = result.data.grade || "—";
+            if (orig) { orig.result_id = orig.result_id || "saved"; orig.ca1 = ca1 === "" ? null : Number(ca1); orig.ca2 = ca2 === "" ? null : Number(ca2); orig.exam = exam === "" ? null : Number(exam); }
           }
         } catch (err) {
           failed++;
@@ -14320,6 +14344,21 @@ Answer: False</pre>
       const exam = row.querySelector(".exam-input").value;
 
       try {
+        if (ca1 === "" && ca2 === "" && exam === "") {
+          if (s.result_id) {
+            const cleared = await resClearOne(s.student_name, s.student_id);
+            if (!cleared.ok) {
+              showMsg("resultsLoadMsg", (cleared.data && cleared.data.error) || "Could not clear score.", "error");
+              btn.disabled = false;
+              return;
+            }
+            s.result_id = null; s.ca1 = s.ca2 = s.exam = null; s.grade = null; s.status = null;
+            showMsg("resultsLoadMsg", cleared.queued ? "Clear saved offline — will sync automatically." : "Score cleared.", "success");
+          }
+          resOneIndex++;
+          renderResultsOneMode();
+          return;
+        }
         const result = await resSubmitOne(s.student_name, s.student_id, ca1, ca2, exam);
         if (!result.ok) {
           showMsg("resultsLoadMsg", result.data.error || "Could not save score.", "error");
@@ -14331,6 +14370,7 @@ Answer: False</pre>
         s.ca2 = ca2 === "" ? null : Number(ca2);
         s.exam = exam === "" ? null : Number(exam);
         s.grade = result.queued ? resComputeGradeFor(ca1, ca2, exam).grade : (result.data.grade || null);
+        if (!s.result_id) s.result_id = "saved";
 
         showMsg("resultsLoadMsg", result.queued ? "Saved offline — will sync automatically." : "Saved.", "success");
         resOneIndex++;
