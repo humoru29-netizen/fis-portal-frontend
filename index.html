@@ -10529,7 +10529,7 @@ Answer: False</pre>
     const printWindow = window.open("", "_blank");
     printWindow.document.write(html);
     printWindow.document.close();
-    printWindow.onload = function () { printWindow.print(); };
+    printWindow.onload = function () { fitReportPages(printWindow.document); printWindow.print(); };
 
     showMsg(
       "rcBulkPrintMsg",
@@ -10557,13 +10557,14 @@ Answer: False</pre>
     container.style.left = "0";
     container.style.top = "0";
     container.style.zIndex = "-9999";
-    container.style.width = "780px";
+    container.style.width = "718px";
     container.style.background = "#fff";
     container.innerHTML = `<style>${REPORT_CARD_STYLES}</style>` + cards.map(rc => reportCardBlockHtml(rc)).join("");
     document.body.appendChild(container);
 
     try {
       await waitForRenderAndImages(container);
+      fitReportPages(container);
       await html2pdf()
         .from(container)
         .set({
@@ -10658,7 +10659,7 @@ Answer: False</pre>
     const positionText = rc.position ? ordinal(rc.position) + (rc.outOf ? " out of " + rc.outOf : "") : "—";
 
     return `
-      <div class="report-page">
+      <div class="report-page${rc.subjects.length > 11 ? " dense" : ""}">
         <div class="frame">
           ${rc.student.photoUrl ? `<img class="student-photo" src="${rc.student.photoUrl}" alt="">` : ""}
           <div class="letterhead">
@@ -10778,8 +10779,17 @@ Answer: False</pre>
   const REPORT_CARD_STYLES = `
     @page { size: A4; margin: 10mm; }
     body { font-family: Georgia, serif; color: #222; }
-    .report-page { max-width: 780px; margin: 10px auto; page-break-after: always; }
-    .report-page:last-child { page-break-after: auto; }
+    .report-page { width: 718px; height: 1040px; overflow: hidden; box-sizing: border-box; margin: 0 auto; page-break-after: always; break-after: page; page-break-inside: avoid; }
+    .report-page:last-child { page-break-after: auto; break-after: auto; }
+    .report-page.dense .frame { padding: 10px 18px; }
+    .report-page.dense .letterhead img { width: 54px; }
+    .report-page.dense .title-bar { margin: 6px 0; padding: 3px 0; }
+    .report-page.dense .info-grid td { padding: 3px 8px; }
+    .report-page.dense .subjects-table th, .report-page.dense .subjects-table td { padding: 2px 5px; font-size: 0.78em; }
+    .report-page.dense .summary-table td { padding: 3px 8px; }
+    .report-page.dense .key-and-stamp { min-height: 80px; margin-top: 6px; }
+    .report-page.dense .stamp-img { width: 96px; }
+    .report-page.dense .signoff-table { margin-top: 10px; }
     .frame { position: relative; border: 3px double #7a1f2b; padding: 16px 22px; }
     .student-photo { position: absolute; top: 14px; right: 18px; width: 70px; height: 70px; object-fit: cover; border: 1px solid #999; border-radius: 4px; }
     .letterhead { text-align: center; }
@@ -10816,6 +10826,21 @@ Answer: False</pre>
     @media print { body { margin: 0; } }
   `;
 
+  // Shrinks any report card that is too tall so it always stays on ONE A4 page.
+  // A4 printable height (277mm) at the 718px page width is about 1047px.
+  function fitReportPages(root) {
+    root.querySelectorAll(".report-page").forEach(page => {
+      const frame = page.querySelector(".frame");
+      if (!frame) return;
+      let z = 1;
+      frame.style.zoom = 1;
+      while (frame.getBoundingClientRect().height > 1030 && z > 0.45) {
+        z = Math.round((z - 0.02) * 100) / 100;
+        frame.style.zoom = z;
+      }
+    });
+  }
+
   async function waitForRenderAndImages(container) {
     const imgs = Array.from(container.querySelectorAll("img"));
     await Promise.all(imgs.map(img => {
@@ -10839,13 +10864,14 @@ Answer: False</pre>
     container.style.left = "0";
     container.style.top = "0";
     container.style.zIndex = "-9999";
-    container.style.width = "780px";
+    container.style.width = "718px";
     container.style.background = "#fff";
     container.innerHTML = `<style>${REPORT_CARD_STYLES}</style>` + reportCardBlockHtml(rc);
     document.body.appendChild(container);
 
     try {
       await waitForRenderAndImages(container);
+      fitReportPages(container);
       const filename = (rc.student.name || "report-card").replace(/\s+/g, "_") + "_" + (rc.term || "").replace(/\s+/g, "_") + ".pdf";
       await html2pdf()
         .from(container)
@@ -10881,7 +10907,7 @@ Answer: False</pre>
     const printWindow = window.open("", "_blank");
     printWindow.document.write(html);
     printWindow.document.close();
-    printWindow.onload = function () { printWindow.print(); };
+    printWindow.onload = function () { fitReportPages(printWindow.document); printWindow.print(); };
   }
 
   // ---------- Report Card: class broadsheet ----------
