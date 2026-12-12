@@ -10777,7 +10777,8 @@ Answer: False</pre>
   }
 
   const REPORT_CARD_STYLES = `
-    @page { size: A4; margin: 10mm; }
+    @page { size: A4 portrait; margin: 10mm; }
+    html, body { margin: 0; padding: 0; }
     body { font-family: Georgia, serif; color: #222; }
     .report-page { width: 718px; height: 1040px; overflow: hidden; box-sizing: border-box; margin: 0 auto; page-break-after: always; break-after: page; page-break-inside: avoid; }
     .report-page:last-child { page-break-after: auto; break-after: auto; }
