@@ -10828,16 +10828,23 @@ Answer: False</pre>
   `;
 
   // Shrinks any report card that is too tall so it always stays on ONE A4 page.
+  // Works in old and new browsers: measures the natural layout height (offsetHeight,
+  // not affected by transforms) and scales with transform instead of CSS zoom.
   // A4 printable height (277mm) at the 718px page width is about 1047px.
   function fitReportPages(root) {
+    const MAX_H = 1030;
     root.querySelectorAll(".report-page").forEach(page => {
       const frame = page.querySelector(".frame");
       if (!frame) return;
+      frame.style.boxSizing = "border-box";
+      frame.style.transformOrigin = "top left";
+      frame.style.transform = "";
+      frame.style.width = "";
       let z = 1;
-      frame.style.zoom = 1;
-      while (frame.getBoundingClientRect().height > 1030 && z > 0.45) {
+      while (frame.offsetHeight * z > MAX_H && z > 0.5) {
         z = Math.round((z - 0.02) * 100) / 100;
-        frame.style.zoom = z;
+        frame.style.width = (100 / z) + "%";
+        frame.style.transform = "scale(" + z + ")";
       }
     });
   }
