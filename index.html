@@ -10607,10 +10607,10 @@ Answer: False</pre>
 
   function averageRemark(avg) {
     if (avg === null || avg === undefined || isNaN(avg)) return "";
-    if (avg >= 75) return "Excellent";
-    if (avg >= 70) return "Very Good";
-    if (avg >= 65) return "Good";
-    if (avg >= 50) return "Credit";
+    if (avg >= 70) return "Excellent";
+    if (avg >= 65) return "Very Good";
+    if (avg >= 60) return "Good";
+    if (avg >= 45) return "Credit";
     if (avg >= 40) return "Pass";
     return "Fail";
   }
@@ -10618,18 +10618,18 @@ Answer: False</pre>
   // Automatic remarks, chosen from the overall average
   function autoTeacherRemark(avg) {
     if (avg === null || avg === undefined || isNaN(avg)) return "";
-    if (avg >= 75) return "An excellent result. Keep it up.";
-    if (avg >= 65) return "A very good performance. Aim even higher.";
-    if (avg >= 50) return "A good effort. More focus will bring improvement.";
+    if (avg >= 70) return "An excellent result. Keep it up.";
+    if (avg >= 60) return "A very good performance. Aim even higher.";
+    if (avg >= 45) return "A good effort. More focus will bring improvement.";
     if (avg >= 40) return "A weak result. He/she must work harder.";
     return "A poor result. Serious improvement is needed.";
   }
 
   function autoPrincipalRemark(avg) {
     if (avg === null || avg === undefined || isNaN(avg)) return "";
-    if (avg >= 75) return "Outstanding performance. Keep up the good work.";
-    if (avg >= 65) return "Very good result. Keep it up.";
-    if (avg >= 50) return "A fair result. There is room for improvement.";
+    if (avg >= 70) return "Outstanding performance. Keep up the good work.";
+    if (avg >= 60) return "Very good result. Keep it up.";
+    if (avg >= 45) return "A fair result. There is room for improvement.";
     if (avg >= 40) return "Below average. Needs closer attention and more effort.";
     return "Poor performance. Parents are advised to please follow up.";
   }
@@ -10739,8 +10739,8 @@ Answer: False</pre>
 
           <div class="key-and-stamp">
             <p class="grading-key">
-              <strong>Grading Key:</strong> A1 = 75–100 (Excellent) &nbsp;·&nbsp; B2 = 70–74 (Very Good) &nbsp;·&nbsp;
-              B3 = 65–69 (Good) &nbsp;·&nbsp; C4–C6 = 50–64 (Credit) &nbsp;·&nbsp; D7–E8 = 40–49 (Pass) &nbsp;·&nbsp; F9 = 0–39 (Fail)
+              <strong>Grading Key:</strong> A1 = 70–100 (Excellent) &nbsp;·&nbsp; B2 = 65–69 (Very Good) &nbsp;·&nbsp;
+              B3 = 60–64 (Good) &nbsp;·&nbsp; C4–C6 = 45–59 (Credit) &nbsp;·&nbsp; D7 = 40–44 (Pass) &nbsp;·&nbsp; F9 = 0–39 (Fail)
             </p>
           </div>
 
@@ -11033,10 +11033,10 @@ Answer: False</pre>
 
   // ---------- Broadsheet: performance charts (plain HTML/CSS bars, no library) ----------
   const BS_BANDS = [
-    { label: "75 and above", min: 75, max: Infinity },
-    { label: "65 – 74", min: 65, max: 75 },
-    { label: "55 – 64", min: 55, max: 65 },
-    { label: "45 – 54", min: 45, max: 55 },
+    { label: "70 and above", min: 70, max: Infinity },
+    { label: "60 – 69", min: 60, max: 70 },
+    { label: "50 – 59", min: 50, max: 60 },
+    { label: "45 – 49", min: 45, max: 50 },
     { label: "40 – 44", min: 40, max: 45 },
     { label: "Below 40", min: -Infinity, max: 40 }
   ];
@@ -14061,14 +14061,13 @@ Answer: False</pre>
 
   function computeGradeClient(total) {
     if (total === null || isNaN(total)) return "—";
-    if (total >= 75) return "A1";
-    if (total >= 70) return "B2";
-    if (total >= 65) return "B3";
-    if (total >= 60) return "C4";
-    if (total >= 55) return "C5";
-    if (total >= 50) return "C6";
-    if (total >= 45) return "D7";
-    if (total >= 40) return "E8";
+    if (total >= 70) return "A1";
+    if (total >= 65) return "B2";
+    if (total >= 60) return "B3";
+    if (total >= 55) return "C4";
+    if (total >= 50) return "C5";
+    if (total >= 45) return "C6";
+    if (total >= 40) return "D7";
     return "F9";
   }
 
@@ -15473,11 +15472,10 @@ Answer: False</pre>
   // =====================================================================
   const SR_PASS_MARK = 40;
   const SR_GRADES = [ // WAEC letters grouped: A1 | B2-B3 | C4-C6 | D7 | E8 | F9
-    { k: "A", min: 75, color: "#2fbf9b" },
-    { k: "B", min: 65, color: "#6cc3f0" },
-    { k: "C", min: 50, color: "#ffd54f" },
-    { k: "D", min: 45, color: "#f6a56b" },
-    { k: "E", min: 40, color: "#f28ba8" },
+    { k: "A", min: 70, color: "#2fbf9b" },
+    { k: "B", min: 60, color: "#6cc3f0" },
+    { k: "C", min: 45, color: "#ffd54f" },
+    { k: "D", min: 40, color: "#f6a56b" },
     { k: "F", min: 0,  color: "#e05a5a" }
   ];
   const SR_TERM_ORDER = ["First", "Second", "Third"];
