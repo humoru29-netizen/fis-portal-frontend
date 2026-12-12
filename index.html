@@ -10661,6 +10661,7 @@ Answer: False</pre>
     return `
       <div class="report-page${rc.subjects.length > 11 ? " dense" : ""}">
         <div class="frame">
+          <img class="watermark" src="data:image/png;base64,${SCHOOL_LOGO_BASE64}" alt="">
           ${rc.student.photoUrl ? `<img class="student-photo" src="${rc.student.photoUrl}" alt="">` : ""}
           <div class="letterhead">
             <img src="data:image/png;base64,${SCHOOL_LOGO_BASE64}" alt="School Crest">
@@ -10741,6 +10742,7 @@ Answer: False</pre>
               <strong>Grading Key:</strong> A1 = 75–100 (Excellent) &nbsp;·&nbsp; B2 = 70–74 (Very Good) &nbsp;·&nbsp;
               B3 = 65–69 (Good) &nbsp;·&nbsp; C4–C6 = 50–64 (Credit) &nbsp;·&nbsp; D7–E8 = 40–49 (Pass) &nbsp;·&nbsp; F9 = 0–39 (Fail)
             </p>
+            <div class="stamp-overlay"><img src="data:image/png;base64,${PRINCIPAL_STAMP_BASE64}" alt="School Stamp" class="stamp-img"></div>
           </div>
 
           <div class="remarks-block">
@@ -10761,7 +10763,7 @@ Answer: False</pre>
           <table class="signoff-table">
             <tr>
               <td>Class Teacher's Signature &amp; Date</td>
-              <td class="principal-sig"><img src="data:image/png;base64,${PRINCIPAL_STAMP_BASE64}" alt="School Stamp" class="stamp-img">Principal's Signature &amp; Date</td>
+              <td>Principal's Signature &amp; Date</td>
             </tr>
           </table>
 
@@ -10786,10 +10788,11 @@ Answer: False</pre>
     .report-page.dense .info-grid td { padding: 3px 8px; }
     .report-page.dense .subjects-table th, .report-page.dense .subjects-table td { padding: 2px 5px; font-size: 0.78em; }
     .report-page.dense .summary-table td { padding: 3px 8px; }
-    .report-page.dense .key-and-stamp { margin-top: 6px; }
-    .report-page.dense .stamp-img { width: 76px; }
-    .report-page.dense .signoff-table { margin-top: 44px; }
-    .frame { position: relative; border: 3px double #7a1f2b; padding: 16px 22px; }
+    .report-page.dense .key-and-stamp { min-height: 80px; margin-top: 6px; }
+    .report-page.dense .stamp-img { width: 96px; }
+    .report-page.dense .signoff-table { margin-top: 10px; }
+    .frame { position: relative; z-index: 0; border: 3px double #7a1f2b; padding: 16px 22px; }
+    .frame .watermark { position: absolute; top: 50%; left: 50%; width: 460px; height: auto; transform: translate(-50%, -50%); opacity: 0.09; z-index: -1; pointer-events: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .student-photo { position: absolute; top: 14px; right: 18px; width: 70px; height: 70px; object-fit: cover; border: 1px solid #999; border-radius: 4px; }
     .letterhead { text-align: center; }
     .letterhead img { width: 68px; height: auto; }
@@ -10810,15 +10813,16 @@ Answer: False</pre>
     .summary-table { margin-top: 10px; }
     .summary-table td { border: 1px solid #999; padding: 5px 10px; font-size: 0.88em; }
     .summary-table .highlight { font-weight: bold; color: #7a1f2b; }
-    .key-and-stamp { position: relative; margin-top: 10px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; }
-    .grading-key { font-size: 0.7em; color: #555; line-height: 1.4; margin: 0; }
-    .stamp-img { position: absolute; left: 50%; bottom: calc(100% - 8px); width: 90px; height: auto; display: block; transform: translateX(-50%) rotate(-8deg); opacity: 0.9; pointer-events: none; }
+    .key-and-stamp { position: relative; margin-top: 10px; padding: 8px 10px; border: 1px solid #ddd; border-radius: 6px; min-height: 100px; }
+    .grading-key { font-size: 0.7em; color: #555; line-height: 1.4; max-width: 70%; }
+    .stamp-overlay { position: absolute; top: 8px; right: 10px; }
+    .stamp-img { width: 120px; height: auto; display: block; }
     .remarks-block { margin-top: 10px; }
     .remarks-block .remark-row { margin-top: 0; }
     .remarks-block .remark-label { font-weight: bold; font-size: 0.84em; }
     .remarks-block .remark-text { margin: 3px 0 0; padding: 4px 8px; border-bottom: 1px solid #999; min-height: 14px; font-size: 0.86em; }
-    .signoff-table { margin-top: 56px; }
-    .signoff-table td { position: relative; text-align: center; padding-top: 18px; border-top: 1px solid #333; font-size: 0.8em; }
+    .signoff-table { margin-top: 18px; }
+    .signoff-table td { text-align: center; padding-top: 18px; border-top: 1px solid #333; font-size: 0.8em; }
     .attendance-fee-line { margin-top: 10px; font-size: 0.74em; color: #777; text-align: center; }
     .footer { text-align: center; font-size: 0.76em; color: #888; margin-top: 5px; }
     @media print { body { margin: 0; } }
