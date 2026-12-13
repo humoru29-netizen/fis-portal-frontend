@@ -10582,6 +10582,21 @@ Answer: False</pre>
     const savedScrollY = window.scrollY || 0;
     window.scrollTo(0, 0);
 
+    // Full-screen progress box: hides the off-screen cards being drawn and shows progress.
+    const progressEl = document.createElement("div");
+    progressEl.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;background:#faf6ee;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;";
+    progressEl.innerHTML = '<div style="font-size:1.25em;font-weight:bold;color:#6E1423;">Building PDF…</div>'
+      + '<div id="pdfProgressText" style="margin-top:10px;font-size:1.05em;color:#333;">Preparing…</div>'
+      + '<div style="width:80%;max-width:320px;height:10px;background:#e6dcc8;border-radius:6px;margin-top:14px;overflow:hidden;"><div id="pdfProgressBar" style="height:100%;width:0;background:#6E1423;"></div></div>'
+      + '<div style="margin-top:14px;font-size:.85em;color:#777;">Please keep this screen open.</div>';
+    document.body.appendChild(progressEl);
+    const setProgress = (done, total) => {
+      const t = document.getElementById("pdfProgressText");
+      const b = document.getElementById("pdfProgressBar");
+      if (t) t.textContent = "Report card " + done + " of " + total;
+      if (b) b.style.width = Math.round((done / total) * 100) + "%";
+    };
+
     try {
       await waitForRenderAndImages(container);
       fitReportPages(container);
@@ -10598,7 +10613,7 @@ Answer: False</pre>
         jsPDF: { unit: "pt", format: "a4", orientation: "portrait", compress: true },
         pagebreak: { mode: ["css", "legacy"] }
       };
-      let worker = html2pdf().set(opt).from(pages[0]).toPdf();
+      let worker = html2pdf().set(opt).from(pages[0]).toPdf().then(() => setProgress(1, pages.length));
       for (let i = 1; i < pages.length; i++) {
         worker = worker
           .get("pdf")
@@ -10606,7 +10621,8 @@ Answer: False</pre>
           .from(pages[i])
           .toContainer()
           .toCanvas()
-          .toPdf();
+          .toPdf()
+          .then(() => setProgress(i + 1, pages.length));
       }
       const bulkBlob = await worker.outputPdf("blob");
       showPdfReady(bulkBlob, "report-cards.pdf");
@@ -10620,6 +10636,7 @@ Answer: False</pre>
       showMsg("rcBulkPrintMsg", "Could not generate the PDF. Try Print instead.", "error");
     } finally {
       document.body.removeChild(container);
+      progressEl.remove();
       window.scrollTo(0, savedScrollY);
       btn.disabled = false;
     }
