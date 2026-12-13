@@ -10580,16 +10580,30 @@ Answer: False</pre>
     try {
       await waitForRenderAndImages(container);
       fitReportPages(container);
-      await html2pdf()
-        .from(container)
-        .set({
-          margin: 10,
-          filename: "report-cards.pdf",
-          html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: container.scrollWidth, windowHeight: container.scrollHeight },
-          jsPDF: { unit: "pt", format: "a4", orientation: "portrait" },
-          pagebreak: { mode: ["css", "legacy"] }
-        })
-        .save();
+      // Render ONE report card at a time and append it to the same PDF.
+      // (Rendering the whole class as a single giant canvas exceeds the browser's
+      // maximum canvas size, which produced a blank PDF.)
+      const pages = Array.from(container.querySelectorAll(".report-page"));
+      if (!pages.length) throw new Error("No report pages to render");
+      const opt = {
+        margin: [4, 10, 4, 10],
+        filename: "report-cards.pdf",
+        image: { type: "jpeg", quality: 0.92 },
+        html2canvas: { scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: 718, windowHeight: 1040 },
+        jsPDF: { unit: "pt", format: "a4", orientation: "portrait", compress: true },
+        pagebreak: { mode: ["css", "legacy"] }
+      };
+      let worker = html2pdf().set(opt).from(pages[0]).toPdf();
+      for (let i = 1; i < pages.length; i++) {
+        worker = worker
+          .get("pdf")
+          .then(pdf => { pdf.addPage(); })
+          .from(pages[i])
+          .toContainer()
+          .toCanvas()
+          .toPdf();
+      }
+      await worker.save();
 
       showMsg(
         "rcBulkPrintMsg",
