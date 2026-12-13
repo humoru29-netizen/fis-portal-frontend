@@ -10577,6 +10577,11 @@ Answer: False</pre>
     container.innerHTML = `<style>${REPORT_CARD_STYLES}</style>` + cards.map(rc => reportCardBlockHtml(rc)).join("");
     document.body.appendChild(container);
 
+    // The capture reads from the top of the page, so scroll there first
+    // (a scrolled page makes html2canvas capture blank space), then restore.
+    const savedScrollY = window.scrollY || 0;
+    window.scrollTo(0, 0);
+
     try {
       await waitForRenderAndImages(container);
       fitReportPages(container);
@@ -10614,6 +10619,7 @@ Answer: False</pre>
       showMsg("rcBulkPrintMsg", "Could not generate the PDF. Try Print instead.", "error");
     } finally {
       document.body.removeChild(container);
+      window.scrollTo(0, savedScrollY);
       btn.disabled = false;
     }
   });
@@ -10924,6 +10930,11 @@ Answer: False</pre>
     container.innerHTML = `<style>${REPORT_CARD_STYLES}</style>` + reportCardBlockHtml(rc);
     document.body.appendChild(container);
 
+    // The capture reads from the top of the page, so scroll there first
+    // (a scrolled page makes html2canvas capture blank space), then restore.
+    const savedScrollY = window.scrollY || 0;
+    window.scrollTo(0, 0);
+
     try {
       await waitForRenderAndImages(container);
       fitReportPages(container);
@@ -10942,6 +10953,7 @@ Answer: False</pre>
       alert("Could not generate the PDF. Try Print instead.");
     } finally {
       document.body.removeChild(container);
+      window.scrollTo(0, savedScrollY);
       if (buttonEl) buttonEl.disabled = false;
     }
   }
