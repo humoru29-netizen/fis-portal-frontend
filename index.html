@@ -10509,10 +10509,25 @@ Answer: False</pre>
     const btn = el("rcBulkPrintBtn");
     btn.disabled = true;
 
+    // Open the print window RIGHT AWAY on the tap. Browsers block pop-ups that are
+    // opened later, after a long wait for the report cards to download.
+    const printWindow = window.open("", "_blank");
+    if (printWindow) {
+      printWindow.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Report Cards</title></head><body style="font-family:sans-serif;padding:24px;">Preparing report cards… please wait.</body></html>');
+      printWindow.document.close();
+    }
+
     const outcome = await fetchSelectedReportCards("rcBulkPrintMsg");
     btn.disabled = false;
-    if (!outcome) return;
+    if (!outcome) {
+      if (printWindow) printWindow.close();
+      return;
+    }
     const { cards, failures } = outcome;
+    if (!printWindow) {
+      showMsg("rcBulkPrintMsg", "The print window was blocked by your browser. Allow pop-ups for this site (icon at the right end of the address bar), then tap Print All again.", "error");
+      return;
+    }
 
     const html = `
       <!DOCTYPE html>
@@ -10526,10 +10541,10 @@ Answer: False</pre>
       </html>
     `;
 
-    const printWindow = window.open("", "_blank");
+    printWindow.document.open();
     printWindow.document.write(html);
     printWindow.document.close();
-    printWindow.onload = function () { fitReportPages(printWindow.document); printWindow.print(); };
+    printWhenReady(printWindow);
 
     showMsg(
       "rcBulkPrintMsg",
@@ -10847,6 +10862,24 @@ Answer: False</pre>
         frame.style.transform = "scale(" + z + ")";
       }
     });
+  }
+
+  // Fits the cards, waits for the images in a popup window, then opens the print dialog.
+  // (Does not depend on the popup's onload event, which can be missed when a window
+  // is re-used after it was opened earlier.)
+  function printWhenReady(w) {
+    let ran = false;
+    const run = () => {
+      if (ran) return;
+      ran = true;
+      try { fitReportPages(w.document); w.focus(); w.print(); } catch (e) { /* window was closed */ }
+    };
+    const pending = Array.from(w.document.images).filter(i => !i.complete);
+    if (!pending.length) { setTimeout(run, 400); return; }
+    let left = pending.length;
+    const done = () => { left -= 1; if (left <= 0) setTimeout(run, 300); };
+    pending.forEach(i => { i.addEventListener("load", done); i.addEventListener("error", done); });
+    setTimeout(run, 8000);
   }
 
   async function waitForRenderAndImages(container) {
