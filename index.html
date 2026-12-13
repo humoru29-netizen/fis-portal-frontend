@@ -10608,11 +10608,12 @@ Answer: False</pre>
           .toCanvas()
           .toPdf();
       }
-      await worker.save();
+      const bulkBlob = await worker.outputPdf("blob");
+      showPdfReady(bulkBlob, "report-cards.pdf");
 
       showMsg(
         "rcBulkPrintMsg",
-        `Downloaded ${cards.length} report card(s) as one PDF.` + (failures.length ? ` Skipped: ${failures.join("; ")}` : ""),
+        `PDF ready: ${cards.length} report card(s) in one file.` + (failures.length ? ` Skipped: ${failures.join("; ")}` : ""),
         failures.length ? "error" : "success"
       );
     } catch (err) {
@@ -10902,6 +10903,70 @@ Answer: False</pre>
     setTimeout(run, 8000);
   }
 
+  // Shows a "PDF ready" box so the person can open the file, save it to the device,
+  // or share it, instead of relying on the browser's silent download.
+  function showPdfReady(blob, filename) {
+    const old = document.getElementById("pdfReadyModal");
+    if (old) old.remove();
+    const url = URL.createObjectURL(blob);
+    const wrap = document.createElement("div");
+    wrap.id = "pdfReadyModal";
+    wrap.style.cssText = "position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(0,0,0,.55);z-index:100000;display:flex;align-items:center;justify-content:center;padding:16px;";
+    const box = document.createElement("div");
+    box.style.cssText = "background:#fff;border-radius:12px;padding:18px;max-width:360px;width:100%;box-sizing:border-box;";
+    const title = document.createElement("div");
+    title.textContent = "PDF ready";
+    title.style.cssText = "font-size:1.15em;font-weight:bold;color:#6E1423;margin-bottom:4px;";
+    const nameEl = document.createElement("div");
+    nameEl.textContent = filename + " (" + Math.max(1, Math.round(blob.size / 1024)) + " KB)";
+    nameEl.style.cssText = "font-size:.85em;color:#666;margin-bottom:14px;word-break:break-all;";
+    const btnCss = "display:block;width:100%;box-sizing:border-box;padding:12px;margin-top:8px;border-radius:8px;font-size:1em;text-align:center;text-decoration:none;cursor:pointer;";
+    const mk = (label, primary) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.textContent = label;
+      b.style.cssText = btnCss + (primary ? "background:#6E1423;color:#fff;border:0;" : "background:#fff;color:#6E1423;border:1px solid #6E1423;");
+      return b;
+    };
+    const openBtn = mk("Open PDF", true);
+    const saveBtn = mk("Save to device", false);
+    const shareBtn = mk("Share…", false);
+    const closeBtn = mk("Close", false);
+    closeBtn.style.color = "#555";
+    closeBtn.style.borderColor = "#ccc";
+
+    openBtn.addEventListener("click", () => {
+      const w = window.open(url, "_blank");
+      if (!w) window.location.href = url;
+    });
+    saveBtn.addEventListener("click", () => {
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(() => a.remove(), 500);
+    });
+    shareBtn.addEventListener("click", async () => {
+      try {
+        const file = new File([blob], filename, { type: "application/pdf" });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+        } else {
+          alert("Sharing is not supported on this browser. Use Save to device instead.");
+        }
+      } catch (e) { /* share cancelled */ }
+    });
+    closeBtn.addEventListener("click", () => {
+      wrap.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    });
+
+    box.append(title, nameEl, openBtn, saveBtn, shareBtn, closeBtn);
+    wrap.appendChild(box);
+    document.body.appendChild(wrap);
+  }
+
   async function waitForRenderAndImages(container) {
     const imgs = Array.from(container.querySelectorAll("img"));
     await Promise.all(imgs.map(img => {
@@ -10939,7 +11004,7 @@ Answer: False</pre>
       await waitForRenderAndImages(container);
       fitReportPages(container);
       const filename = (rc.student.name || "report-card").replace(/\s+/g, "_") + "_" + (rc.term || "").replace(/\s+/g, "_") + ".pdf";
-      await html2pdf()
+      const pdfBlob = await html2pdf()
         .from(container)
         .set({
           margin: 10,
@@ -10948,7 +11013,8 @@ Answer: False</pre>
           jsPDF: { unit: "pt", format: "a4", orientation: "portrait" },
           pagebreak: { mode: ["css", "legacy"] }
         })
-        .save();
+        .outputPdf("blob");
+      showPdfReady(pdfBlob, filename);
     } catch (err) {
       alert("Could not generate the PDF. Try Print instead.");
     } finally {
